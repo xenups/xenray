@@ -167,8 +167,6 @@ def read_route_table() -> list[dict]:
     unlike ``route print`` / ``netsh`` tables, whose headers and columns are
     translated. Costs one ~300 ms call; callers cache it per connect.
     """
-    if os.name != "nt":
-        return []
     try:
         completed = subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", _ROUTE_TABLE_SCRIPT],
