@@ -11,8 +11,11 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from src.core.connection_manager import ConnectionManager
-from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6
+from src.core.constants import TUN_GATEWAY_IPV4
+from src.core.tun_network_plan import plan_tun_networks as _plan
 from src.services.core_engines.singbox_service import SingboxService
+
+TUN_GATEWAY_IPV6 = _plan([], capture_ipv6=True).ipv6
 
 
 @pytest.fixture

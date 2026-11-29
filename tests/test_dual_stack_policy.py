@@ -6,9 +6,12 @@ makes, so a future change cannot silently flip them.
 
 from ipaddress import ip_network
 
-from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, TUN_ROUTE_IPV4, TUN_ROUTE_IPV6
+from src.core.constants import TUN_GATEWAY_IPV4, TUN_ROUTE_IPV4, TUN_ROUTE_IPV6
 from src.core.singbox.builders.dns_config_builder import DnsConfigBuilder
+from src.core.tun_network_plan import plan_tun_networks as _plan
 from src.utils.ip_classification import is_host_capable_ipv6
+
+TUN_GATEWAY_IPV6 = _plan([], capture_ipv6=True).ipv6
 
 
 def test_singbox_dns_strategy_is_declared_and_ipv4_only():

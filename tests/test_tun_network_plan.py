@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, TUN_IPV4_CANDIDATES, TUN_IPV6_CANDIDATES
+from src.core.constants import TUN_GATEWAY_IPV4, TUN_IPV4_CANDIDATES
 from src.core.tun_network_plan import (
     TunNetworkExhausted,
     TunNetworkPlan,
@@ -21,10 +21,20 @@ from src.core.tun_network_plan import (
 )
 
 
-def test_no_conflicts_takes_the_first_candidate_of_each_family():
+class _Rng:
+    """A scripted random source, so the /48 global ID is predictable in tests."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def getrandbits(self, bits):
+        return self.values.pop(0) & ((1 << bits) - 1)
+
+
+def test_no_conflicts_takes_the_first_ipv4_candidate_and_a_fresh_ula():
     plan = plan_tun_networks([], capture_ipv6=True)
     assert plan.ipv4 == TUN_GATEWAY_IPV4
-    assert plan.ipv6 == TUN_GATEWAY_IPV6
+    assert ip_network(plan.ipv6, strict=False).subnet_of(ip_network("fd00::/8"))
     assert plan.captures_ipv6
 
 
@@ -37,8 +47,6 @@ def test_ipv4_only_host_gets_no_ipv6_network():
 def test_default_networks_are_not_the_broad_prefixes_they_replaced():
     for candidate in TUN_IPV4_CANDIDATES:
         assert ip_network(candidate, strict=False).prefixlen >= 30
-    for candidate in TUN_IPV6_CANDIDATES:
-        assert ip_network(candidate, strict=False).prefixlen == 126
 
 
 def test_existing_ipv4_subnet_collision_moves_to_the_next_candidate():
@@ -46,42 +54,48 @@ def test_existing_ipv4_subnet_collision_moves_to_the_next_candidate():
     assert plan.ipv4 == TUN_IPV4_CANDIDATES[1]
 
 
-def test_existing_ula_collision_moves_to_the_next_candidate():
-    plan = plan_tun_networks(["fc00::172:18:0:0/126"], capture_ipv6=True)
-    assert plan.ipv6 == TUN_IPV6_CANDIDATES[1]
+def test_an_allocated_ula_never_lands_on_an_existing_route():
+    taken = "fd12:3456:789a::/64"  # global ID 0x123456789a already in use
+    plan = plan_tun_networks([taken], capture_ipv6=True, rng=_Rng(0x123456789A, 0xABCDEF0123))
+    assert plan.ipv6.startswith("fdab:cdef:123:")
+    assert not ip_network(plan.ipv6, strict=False).overlaps(ip_network(taken))
 
 
 def test_routes_and_prefixes_are_both_considered():
-    occupied = ["fd12:3456:789a::/64", "fc00::172:18:0:0/126", "172.18.0.0/30"]
-    plan = plan_tun_networks(occupied, capture_ipv6=True)
+    occupied = ["fd12:3456:789a::/64", "172.18.0.0/30"]
+    plan = plan_tun_networks(occupied, capture_ipv6=True, rng=_Rng(0x123456789A, 0xABCDEF0123))
     assert plan.ipv4 == TUN_IPV4_CANDIDATES[1]
-    assert plan.ipv6 == TUN_IPV6_CANDIDATES[1]
+    assert plan.ipv6.startswith("fdab:cdef:123:")
 
 
 def test_dual_stack_conflicts_are_tracked_per_family():
-    """An IPv4 conflict must not consume an IPv6 candidate, and vice versa."""
+    """An IPv4 conflict must not cost the IPv6 allocation, and vice versa."""
     plan = plan_tun_networks(["172.18.0.0/30", "172.19.0.0/30"], capture_ipv6=True)
     assert plan.ipv4 == TUN_IPV4_CANDIDATES[2]
-    assert plan.ipv6 == TUN_IPV6_CANDIDATES[0]
+    assert plan.ipv6 is not None
 
 
 def test_exhaustion_fails_instead_of_hijacking_a_route():
     with pytest.raises(TunNetworkExhausted):
         plan_tun_networks(list(TUN_IPV4_CANDIDATES), capture_ipv6=False)
+    # a source that keeps drawing the same taken global ID never frees a /126
+    plan_tun_networks([], capture_ipv6=False)
     with pytest.raises(TunNetworkExhausted):
-        plan_tun_networks(list(TUN_IPV6_CANDIDATES), capture_ipv6=True)
+        plan_tun_networks(["fd12:3456:789a::/64"], capture_ipv6=True, rng=_Rng(*[0x123456789A] * 8))
 
 
 def test_unparseable_occupants_are_ignored_not_fatal():
-    plan = plan_tun_networks(["", "not-a-network", None, "fc00::172:18:0:0/126"], capture_ipv6=True)
+    plan = plan_tun_networks(["", "not-a-network", None], capture_ipv6=True)
     assert plan.ipv4 == TUN_GATEWAY_IPV4
-    assert plan.ipv6 == TUN_IPV6_CANDIDATES[1]
+    assert plan.ipv6 is not None
 
 
-def test_selection_is_stable_for_unchanged_host_state():
-    first = plan_tun_networks(["172.18.0.0/30"], capture_ipv6=True)
-    second = plan_tun_networks(["172.18.0.0/30"], capture_ipv6=True)
-    assert first == second
+def test_selection_is_stable_for_one_connection_and_fresh_for_the_next():
+    rng = _Rng(0x1111111111, 0x2222222222)
+    first = plan_tun_networks(["172.18.0.0/30"], capture_ipv6=True, rng=rng)
+    same = plan_tun_networks(["172.18.0.0/30"], capture_ipv6=True, rng=_Rng(0x1111111111))
+    assert first == same  # a fixed source allocates the same plan
+    assert first != plan_tun_networks(["172.18.0.0/30"], capture_ipv6=True, rng=_Rng(0x2222222222))
 
 
 def test_selection_changes_when_a_conflicting_route_appears():
@@ -91,8 +105,8 @@ def test_selection_changes_when_a_conflicting_route_appears():
 
 
 def test_addresses_are_ipv4_first_and_host_prefix_correct():
-    plan = TunNetworkPlan(ipv4="172.18.0.1/30", ipv6="fc00::172:18:0:1/126")
-    assert plan.addresses() == ["172.18.0.1/30", "fc00::172:18:0:1/126"]
+    plan = TunNetworkPlan(ipv4="172.18.0.1/30", ipv6="fd42::1/126")
+    assert plan.addresses() == ["172.18.0.1/30", "fd42::1/126"]
 
 
 def _addr(family, address, netmask):
@@ -149,7 +163,7 @@ def test_detect_survives_an_unavailable_route_table():
     ):
         plan = detect_plan_from_host(capture_ipv6=True)
     assert plan.ipv4 == TUN_GATEWAY_IPV4
-    assert plan.ipv6 == TUN_GATEWAY_IPV6
+    assert plan.ipv6 is not None  # an unreadable table must not cost the IPv6 plan
 
 
 def test_plan_tracks_host_state_across_a_network_change():
@@ -158,5 +172,5 @@ def test_plan_tracks_host_state_across_a_network_change():
     without_v6 = plan_tun_networks(["192.168.70.0/24"], capture_ipv6=False)
     with_v6 = plan_tun_networks(["192.168.70.0/24"], capture_ipv6=True)
     assert without_v6.ipv6 is None
-    assert with_v6.ipv6 == TUN_GATEWAY_IPV6
-    assert with_v6.addresses()[-1] == TUN_GATEWAY_IPV6
+    assert with_v6.ipv6 is not None
+    assert with_v6.addresses()[-1] == with_v6.ipv6

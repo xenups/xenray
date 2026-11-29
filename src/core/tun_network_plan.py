@@ -10,11 +10,18 @@ state is, which is exactly the lifetime of one connection attempt.
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 from ipaddress import ip_network
 from typing import Iterable, Optional
 
-from src.core.constants import TUN_IPV4_CANDIDATES, TUN_IPV6_CANDIDATES
+from src.core.constants import (
+    TUN_IPV4_CANDIDATES,
+    TUN_IPV6_PREFIXLEN,
+    TUN_ULA_ATTEMPTS,
+    TUN_ULA_GLOBAL_ID_BITS,
+    TUN_ULA_PREFIX,
+)
 from src.core.logger import logger
 from src.utils.ip_classification import parse_address
 
@@ -98,7 +105,31 @@ def _first_free(candidates: tuple[str, ...], taken: list, family: str) -> str:
     raise TunNetworkExhausted(f"no free {family} TUN network among {len(candidates)} candidates")
 
 
-def plan_tun_networks(occupied: Iterable[str], capture_ipv6: bool) -> TunNetworkPlan:
+def allocate_ula_network(taken: list, rng=None) -> str:
+    """A free RFC 4193 /126 for the TUN, or TunNetworkExhausted.
+
+    RFC 4193: locally assigned addresses live in ``fd00::/8`` (the L bit set,
+    ``fc00::/8`` is still undefined) and carry a 40-bit global ID, so the
+    allocated prefix is ``fd00::/8 + global_id`` — a /48 — with the TUN subnet
+    taken from its start. The ID is random per connection: a fixed one would
+    collide with the next XenRay installation on the same LAN. ``rng`` is
+    injectable so tests can pin it.
+    """
+    rng = rng or random.SystemRandom()
+    base = int(ip_network(TUN_ULA_PREFIX).network_address)
+    spent = [net for net in taken if net.version == 6]
+    for _ in range(TUN_ULA_ATTEMPTS):
+        global_id = rng.getrandbits(TUN_ULA_GLOBAL_ID_BITS)
+        subnet = ip_network((base | (global_id << 80), 48))  # fd00::/8 + 40-bit global ID
+        candidate = ip_network((int(subnet.network_address), TUN_IPV6_PREFIXLEN))
+        clash = next((net for net in spent if net.overlaps(candidate)), None)
+        if clash is None:
+            return f"{candidate.network_address + 1}/{TUN_IPV6_PREFIXLEN}"
+        logger.debug(f"[TunNetworkPlan] ULA {candidate} overlaps {clash} — new global ID")
+    raise TunNetworkExhausted(f"no free IPv6 TUN network after {TUN_ULA_ATTEMPTS} ULA draws")
+
+
+def plan_tun_networks(occupied: Iterable[str], capture_ipv6: bool, rng=None) -> TunNetworkPlan:
     """First candidate of each family that overlaps nothing the host already uses.
 
     Raises :class:`TunNetworkExhausted` when every candidate collides — silently
@@ -109,11 +140,11 @@ def plan_tun_networks(occupied: Iterable[str], capture_ipv6: bool) -> TunNetwork
     ipv4 = _first_free(TUN_IPV4_CANDIDATES, taken, "IPv4")
     if not capture_ipv6:
         return TunNetworkPlan(ipv4=ipv4, ipv6=None, ipv4_reason="free", ipv6_reason="host has no IPv6 path")
-    ipv6 = _first_free(TUN_IPV6_CANDIDATES, taken, "IPv6")
+    ipv6 = allocate_ula_network(taken, rng)
     return TunNetworkPlan(ipv4=ipv4, ipv6=ipv6, ipv4_reason="free", ipv6_reason="free")
 
 
-def detect_plan_from_host(capture_ipv6: bool) -> TunNetworkPlan:
+def detect_plan_from_host(capture_ipv6: bool, rng=None) -> TunNetworkPlan:
     """Read the host's own prefixes and routes, then allocate.
 
     Interface prefixes and route destinations both count: a prefix can be routed
@@ -133,7 +164,7 @@ def detect_plan_from_host(capture_ipv6: bool) -> TunNetworkPlan:
         )
     except Exception as e:
         logger.debug(f"[TunNetworkPlan] route table unavailable: {e}")
-    plan = plan_tun_networks(occupied, capture_ipv6)
+    plan = plan_tun_networks(occupied, capture_ipv6, rng)
     logger.info(
         f"[TunNetworkPlan] TUN networks: {plan.ipv4} ({plan.ipv4_reason}), "
         f"{plan.ipv6 or 'IPv6 off'} ({plan.ipv6_reason})"
@@ -152,6 +183,7 @@ def ipv6_tunnel_plan() -> Optional[TunNetworkPlan]:
 
 __all__ = [
     "TunNetworkExhausted",
+    "allocate_ula_network",
     "TunNetworkPlan",
     "detect_plan_from_host",
     "interface_network_prefixes",

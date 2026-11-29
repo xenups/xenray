@@ -16,7 +16,6 @@ from __future__ import annotations
 import os
 from typing import Dict, List, Optional, Union
 
-from src.core.constants import TUN_GATEWAY_IPV6
 from src.core.logger import logger
 from src.core.singbox.builders.country_rules_injector import CountryRulesInjector
 from src.core.singbox.builders.dns_config_builder import DnsConfigBuilder
@@ -151,7 +150,7 @@ class SingboxConfigBuilder:
                 mtu=mtu,
                 ipv6=plan.captures_ipv6,
                 tun_ipv4=plan.ipv4,
-                tun_ipv6=plan.ipv6 or TUN_GATEWAY_IPV6,
+                tun_ipv6=plan.ipv6,
             ),
             "outbounds": self.route_builder.build_outbounds(
                 socks_port=socks_port,

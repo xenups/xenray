@@ -6,7 +6,7 @@ import os
 import sys
 from typing import List, Optional
 
-from src.core.constants import BASE_BYPASS_PROCESSES, TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, XRAY_EXECUTABLE
+from src.core.constants import BASE_BYPASS_PROCESSES, TUN_GATEWAY_IPV4, XRAY_EXECUTABLE
 from src.core.logger import logger
 from src.utils.ip_classification import host_prefix
 from src.utils.network_utils import NetworkUtils
@@ -21,20 +21,21 @@ class RouteConfigBuilder:
         mtu: int = 1420,
         ipv6: bool = False,
         tun_ipv4: str = TUN_GATEWAY_IPV4,
-        tun_ipv6: str = TUN_GATEWAY_IPV6,
+        tun_ipv6: Optional[str] = None,
     ) -> list[dict]:
         """Build the TUN inbound block.
 
-        ``ipv6`` adds a ULA address; auto_route then installs ::/0 for it, so
-        IPv6 is tunnelled instead of leaking out of the physical NIC. Without
-        it the adapter stays IPv4-only, exactly as before.
+        ``ipv6`` adds the allocated ULA address; auto_route then installs ::/0
+        for it, so IPv6 is tunnelled instead of leaking out of the physical
+        NIC. Without it the adapter stays IPv4-only, exactly as before. The
+        address is always the plan's, never a constant.
         """
         return [
             {
                 "type": "tun",
                 "tag": "tun-in",
                 "interface_name": PlatformUtils.get_tun_interface_name(),
-                "address": [tun_ipv4] + ([tun_ipv6] if ipv6 else []),
+                "address": [tun_ipv4] + ([tun_ipv6] if ipv6 and tun_ipv6 else []),
                 "mtu": mtu,
                 "auto_route": True,
                 "strict_route": True,

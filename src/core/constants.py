@@ -138,20 +138,18 @@ TUN_IPV4_CANDIDATES = (
 )
 
 # IPv6 TUN networks, used only when the host genuinely routes IPv6 (see
-# NetworkUtils.tunnel_ipv6_available). A ULA /126, never /128: the sing-box
-# system stack derives a gateway from the prefix and systemd-resolved registers
-# prefix+1 as a DNS upstream, so a single-address prefix breaks both. /128 is
-# still correct for the proxy endpoint host route.
-TUN_IPV6_CANDIDATES = (
-    "fc00::172:18:0:1/126",
-    "fc00::172:19:0:1/126",
-    "fc00::172:20:0:1/126",
-    "fc00::172:21:0:1/126",
-    "fc00::172:22:0:1/126",
-)
+# NetworkUtils.tunnel_ipv6_available). RFC 4193 locally assigned addresses need
+# the L bit set, so the prefix comes from fd00::/8; fc00::/8 is undefined for
+# local assignment. A random 40-bit global ID per connection means two XenRay
+# installations on the same LAN do not collide, and nothing predicts the prefix.
+# /126, never /128: the sing-box system stack derives a gateway from the prefix
+# and systemd-resolved registers prefix+1 as a DNS upstream.
+TUN_ULA_PREFIX = "fd00::/8"
+TUN_ULA_GLOBAL_ID_BITS = 40
+TUN_ULA_ATTEMPTS = 8
+TUN_IPV6_PREFIXLEN = 126
 
 TUN_GATEWAY_IPV4 = TUN_IPV4_CANDIDATES[0]
-TUN_GATEWAY_IPV6 = TUN_IPV6_CANDIDATES[0]
 
 # TUN system routing table capture — the default route of each captured family.
 TUN_ROUTE_IPV4 = "0.0.0.0/0"

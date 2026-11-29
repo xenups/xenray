@@ -17,11 +17,14 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, TUN_ROUTE_IPV4, TUN_ROUTE_IPV6
+from src.core.constants import TUN_GATEWAY_IPV4, TUN_ROUTE_IPV4, TUN_ROUTE_IPV6
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.core.tun_network_plan import TunNetworkPlan
+from src.core.tun_network_plan import plan_tun_networks as _plan
 from src.services.connection.tun_injector import TunInjector
 from src.utils.network_utils import Ipv6State, NetworkUtils, _detect_host_ipv6, _detect_host_ipv6_state
+
+TUN_GATEWAY_IPV6 = _plan([], capture_ipv6=True).ipv6
 
 _REAL_SEAM = NetworkUtils.tunnel_ipv6_available  # captured before the autouse fixture patches it
 TUN_NAME = "xenray-tun"
@@ -104,7 +107,7 @@ def test_ula_egress_counts_because_nat66_hosts_still_leak():
 
 def test_our_own_tun_default_route_is_never_the_upstream():
     """While connected the TUN installs ::/0; that must not feed its own decision."""
-    addrs = {TUN_NAME: [_addr(socket.AF_INET6, "fc00::172:18:0:1")]}
+    addrs = {TUN_NAME: [_addr(socket.AF_INET6, "fd42::1")]}
     assert _state([_route(interface=TUN_NAME)], addrs) is Ipv6State.UNAVAILABLE
 
 
@@ -207,8 +210,14 @@ def test_singbox_tun_is_ipv4_only_without_host_ipv6():
 
 
 def test_singbox_tun_captures_ipv6_when_the_host_has_it():
-    inbound = RouteConfigBuilder().build_inbounds(mtu=1420, ipv6=True)[0]
+    inbound = RouteConfigBuilder().build_inbounds(mtu=1420, ipv6=True, tun_ipv6=TUN_GATEWAY_IPV6)[0]
     assert inbound["address"] == [TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6]
+
+
+def test_tun_address_is_never_a_constant():
+    """No fallback address: without one from the plan the adapter stays IPv4-only."""
+    inbound = RouteConfigBuilder().build_inbounds(mtu=1420, ipv6=True)[0]
+    assert inbound["address"] == [TUN_GATEWAY_IPV4]
 
 
 def test_singbox_builder_uses_the_host_probe():
