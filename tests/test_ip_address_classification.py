@@ -8,7 +8,10 @@ from src.utils.ip_classification import (
     host_prefix,
     is_host_capable_ipv6,
     is_ipv6,
+    is_network_prefix,
     parse_address,
+    parse_endpoint,
+    parse_interface,
 )
 
 
@@ -80,7 +83,7 @@ def test_host_capable_ipv6(address, expected):
     [
         ("188.114.99.6", "188.114.99.6/32"),
         ("2606:4700:4700::1111", "2606:4700:4700::1111/128"),
-        ("2606:4700:4700::1111/64", "2606:4700:4700::1111/128"),
+        ("2606:4700:4700::1111/128", "2606:4700:4700::1111/128"),
         ("fe80::1%12", "fe80::1%12/128"),
         ("bogus", None),
         ("", None),
@@ -93,3 +96,50 @@ def test_host_prefix_is_family_correct(address, expected):
 def test_parse_tolerates_but_reports_invalid():
     assert str(parse_address("192.168.1.1")) == "192.168.1.1"
     assert parse_address("300.1.1.1") is None
+
+
+def test_a_network_prefix_is_not_a_host_route():
+    """Turning 10.0.0.0/8 into 10.0.0.0/32 would bypass the range the user listed."""
+    assert host_prefix("10.0.0.0/8") is None
+    assert host_prefix("fd12:3456:789a::/64") is None
+    assert host_prefix("10.0.0.1/32") == "10.0.0.1/32"
+    assert is_network_prefix("10.0.0.0/8")
+    assert not is_network_prefix("10.0.0.1/32")
+
+
+@pytest.mark.parametrize("value,prefix", [("10.0.0.1/30", 30), ("fd12::1/64", 64), ("1.2.3.4", None)])
+def test_interface_parsing_keeps_a_valid_prefix(value, prefix):
+    assert parse_interface(value)[1] == prefix
+
+
+@pytest.mark.parametrize("value", ["1.2.3.4/33", "::1/129", "1.2.3.4/-1", "1.2.3.4/abc", "1.2.3.4/", "/24", ""])
+def test_invalid_cidr_is_rejected_not_stripped(value):
+    assert parse_address(value) is None
+    assert parse_interface(value) is None
+
+
+@pytest.mark.parametrize("value", ["fe80::1%12", "fe80::1%12/64"])
+def test_scoped_addresses_keep_their_scope(value):
+    assert classify_ipv6(value) is Ipv6Kind.LINK_LOCAL
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("1.2.3.4", ("1.2.3.4", None)),
+        ("2606:4700:4700::1111", ("2606:4700:4700::1111", None)),
+        ("1.2.3.4:443", ("1.2.3.4", 443)),
+        ("[2606:4700:4700::1111]:443", ("2606:4700:4700::1111", 443)),
+        ("[::1]", ("::1", None)),
+        ("dns.example", ("dns.example", None)),
+        ("dns.example:853", ("dns.example", 853)),
+        ("fe80::1%12", ("fe80::1%12", None)),
+    ],
+)
+def test_endpoint_parsing(value, expected):
+    assert parse_endpoint(value) == expected
+
+
+@pytest.mark.parametrize("value", ["", ":443", "[2606::1]:abc", "host:notaport", "[2606::1", None, 42])
+def test_invalid_endpoints(value):
+    assert parse_endpoint(value) is None

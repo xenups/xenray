@@ -60,6 +60,7 @@ from src.core.constants import (
 from src.services.connection.dns_configurator import DnsConfigurator
 from src.services.connection.tun_injector import TunInjector, is_ip
 from src.services.core_engines.config_patcher import ConfigPatcher
+from src.utils.ip_classification import parse_endpoint
 from src.utils.network_utils import NetworkUtils
 
 
@@ -378,10 +379,9 @@ class XrayConfigProcessor:
             # Also extract destination redirect address if this is a repack outbound (e.g. tls-repack-dns)
             elif outbound.get("settings", {}).get("redirect"):
                 redirect = outbound["settings"]["redirect"]
-                host, _, port = redirect.rpartition(":")
-                # A bare IPv6 literal has colons but no port; only strip a
-                # numeric tail, never a IPv6 group.
-                addr = host if port.isdigit() and host else redirect
+                # Unknown shapes keep the whole value: a wrong split would send
+                # the bypass route to a truncated address.
+                addr = (parse_endpoint(redirect) or (redirect, None))[0]
                 if addr:
                     addresses.append(addr)
 

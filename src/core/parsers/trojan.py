@@ -13,6 +13,7 @@ from src.core.parsers.base import (
     _validate_fingerprint,
     build_minimal_config,
 )
+from src.utils.ip_classification import parse_endpoint
 
 
 class TrojanParser:
@@ -34,15 +35,8 @@ class TrojanParser:
         else:
             raise ValueError("Invalid Trojan link: missing password")
 
-        if ":" in host_port:
-            address, port_str = host_port.rsplit(":", 1)
-            try:
-                port = int(port_str)
-            except ValueError:
-                port = DEFAULT_PORT
-        else:
-            address = host_port
-            port = DEFAULT_PORT
+        address, endpoint_port = parse_endpoint(host_port) or (host_port, None)
+        port = endpoint_port if endpoint_port else DEFAULT_PORT
 
         params = urllib.parse.parse_qs(parsed.query)
 

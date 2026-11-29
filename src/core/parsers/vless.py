@@ -29,6 +29,7 @@ from src.core.parsers.base import (
     _validate_fingerprint,
     build_minimal_config,
 )
+from src.utils.ip_classification import parse_endpoint
 
 
 class VlessParser:
@@ -61,17 +62,16 @@ class VlessParser:
             host_port = parsed.netloc
             logger.debug("VLESS link without UUID — using zero-UUID placeholder")
 
-        if ":" in host_port:
-            try:
-                address, port_str = host_port.rsplit(":", 1)
-                port = int(port_str)
-                if not (1 <= port <= 65535):
-                    raise ValueError(f"Invalid port number: {port}")
-            except ValueError as e:
-                raise ValueError(f"Invalid port in link: {e}") from e
-        else:
-            address = host_port
-            port = DEFAULT_PORT
+        endpoint = parse_endpoint(host_port) if host_port else None
+        if endpoint is None:
+            missing_host = not host_port.partition(":")[0]
+            if missing_host:
+                raise ValueError("Invalid VLESS link: missing address")
+            raise ValueError(f"Invalid port in link: {host_port}")
+        address, endpoint_port = endpoint
+        if endpoint_port is not None and not 1 <= endpoint_port <= 65535:
+            raise ValueError(f"Invalid port number: {endpoint_port}")
+        port = endpoint_port if endpoint_port is not None else DEFAULT_PORT
 
         if not address:
             raise ValueError("Invalid VLESS link: missing address")

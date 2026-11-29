@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from enum import Enum
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
-from typing import Optional, Union
+from typing import Optional, Tuple, Union
 
 IPAddress = Union[IPv4Address, IPv6Address]
 
@@ -34,22 +34,61 @@ class Ipv6Kind(str, Enum):
     OTHER = "other"  # reserved / deprecated ranges (site-local, 6to4 border, ...)
 
 
-def parse_address(text: object) -> Optional[IPAddress]:
-    """Parse one address, tolerating whitespace, CIDR suffix and ``%scope``.
+def _split_cidr(text: str) -> Optional[Tuple[str, Optional[int]]]:
+    """``address`` plus a *validated* prefix length, or None when malformed.
 
-    Returns None for anything unparseable instead of raising; callers decide
-    whether that is an error. ``::ffff:1.2.3.4`` stays an IPv6Address so the
-    IPv4-mapping check downstream can see it.
+    A prefix that is present but not a number ("1.2.3.4/abc") is an error, not
+    something to strip and forget: silently dropping it would turn a network
+    into a single host and a typo into a working route.
+    """
+    body, slash, suffix = text.partition("/")
+    if not slash:
+        return body, None
+    if not suffix.isdigit():
+        return None
+    return body, int(suffix)
+
+
+def parse_address(text: object) -> Optional[IPAddress]:
+    """Parse one address, tolerating whitespace and ``%scope``; CIDR is validated.
+
+    Returns None for anything unparseable instead of raising. A prefix length out
+    of range for its family is unparseable too — it is part of the input's
+    meaning, not noise to discard.
     """
     if not isinstance(text, str):
         return None
-    candidate = text.strip().split("/")[0]
-    if not candidate:
+    split = _split_cidr(text.strip())
+    if split is None:
+        return None
+    body, prefix = split
+    if not body:
         return None
     try:
-        return ip_address(candidate)
+        address = ip_address(body)
     except ValueError:
         return None
+    if prefix is not None and not 0 <= prefix <= address.max_prefixlen:
+        return None
+    return address
+
+
+def parse_interface(text: object) -> Optional[Tuple[IPAddress, Optional[int]]]:
+    """``(address, prefix_length)`` for an interface-style value like ``10.0.0.1/30``."""
+    address = parse_address(text)
+    if address is None:
+        return None
+    split = _split_cidr(str(text).strip())
+    return address, (split[1] if split else None)
+
+
+def is_network_prefix(text: object) -> bool:
+    """True when the value names a network rather than a host (``10.0.0.0/8``)."""
+    parsed = parse_interface(text)
+    if parsed is None:
+        return False
+    address, prefix = parsed
+    return prefix is not None and prefix < address.max_prefixlen
 
 
 def classify_ipv6(text: object) -> Optional[Ipv6Kind]:
@@ -94,13 +133,54 @@ def is_ipv6(text: object) -> bool:
     return isinstance(parse_address(text), IPv6Address)
 
 
+def is_ipv4(text: object) -> bool:
+    """True when the text is an IPv4 address; the mirror of :func:`is_ipv6`."""
+    return isinstance(parse_address(text), IPv4Address)
+
+
 def host_prefix(text: object) -> Optional[str]:
     """The single-host CIDR for an address: ``/32`` or ``/128``, by family.
 
-    Replaces ``":" in ip`` checks: the answer comes from the parsed address,
-    and unparseable input returns None rather than a wrong prefix.
+    Replaces ``":" in ip`` checks. A value that names a network (``10.0.0.0/8``)
+    yields None rather than a host route: turning it into ``/32`` would bypass
+    exactly the range the caller listed.
     """
-    address = parse_address(text)
-    if address is None:
+    parsed = parse_interface(text)
+    if parsed is None:
         return None
-    return f"{address}/{32 if isinstance(address, IPv4Address) else 128}"
+    address, prefix = parsed
+    if prefix is not None and prefix != address.max_prefixlen:
+        return None
+    return f"{address}/{address.max_prefixlen}"
+
+
+def parse_endpoint(text: object) -> Optional[Tuple[str, Optional[int]]]:
+    """Split ``host[:port]``, IPv6-aware.
+
+    ``rpartition(":")`` cannot tell a port from the last group of a bare IPv6
+    literal (``2606:4700:4700::1111`` ends in a numeric segment), so the value is
+    parsed as an address first and only then treated as host[:port].
+    """
+    if not isinstance(text, str):
+        return None
+    value = text.strip()
+    if not value:
+        return None
+    if value.startswith("["):  # [v6]:port
+        if "]" not in value:
+            return None
+        host, _, rest = value[1:].partition("]")
+        if not host or (rest and not rest.startswith(":")):
+            return None
+        port = rest[1:]
+        if port and not port.isdigit():
+            return None
+        return host, (int(port) if port else None)
+    if parse_address(value) is not None:  # bare v4/v6 literal, no port
+        return value, None
+    if ":" not in value:  # bare host name, no port
+        return value, None
+    host, separator, port = value.rpartition(":")
+    if not separator or not host or not port.isdigit():
+        return None
+    return host, int(port)
