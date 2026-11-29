@@ -135,6 +135,13 @@ TUN_GATEWAY_IPV4 = "10.0.0.1/16"
 # TUN system routing table capture — IPv4 default route only (IPv6 is disabled).
 TUN_ROUTE_IPV4 = "0.0.0.0/0"
 
+# IPv6 capture, used only when the host actually has IPv6 (see
+# NetworkUtils.tunnel_ipv6_available). A ULA /126, never /128: the sing-box
+# system stack derives a gateway from the prefix and systemd-resolved registers
+# prefix+1 as a DNS upstream, so a single-address prefix breaks both.
+TUN_GATEWAY_IPV6 = "fc00::10:0:0:1/126"
+TUN_ROUTE_IPV6 = "::/0"
+
 # Windows NCSI probe domains — must always resolve via the direct (local) path
 # so Windows network connectivity detection keeps working inside the VPN.
 # Shared constant to avoid DRY violations between dns_configurator and tun_injector.

@@ -73,6 +73,19 @@ import pytest  # noqa: E402
 from loguru import logger  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _host_ipv6_absent(monkeypatch):
+    """Pin the TUN IPv6 decision to "host has none".
+
+    Generated config must not depend on whether the machine running the suite
+    happens to have IPv6, so the default is IPv4-only here and the dual-stack
+    tests opt in by patching this to True.
+    """
+    from src.utils.network_utils import NetworkUtils
+
+    monkeypatch.setattr(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: False))
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _neutralise_destructive_service_cleanup():
     """Patch destructive system mutations for the WHOLE test session.

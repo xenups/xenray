@@ -132,7 +132,7 @@ class SingboxConfigBuilder:
         cfg: dict = {
             "log": {"level": "warn", "timestamp": True},
             "dns": self.dns_builder.build(local_dns_server=local_dns_server),
-            "inbounds": self.route_builder.build_inbounds(mtu=mtu),
+            "inbounds": self.route_builder.build_inbounds(mtu=mtu, ipv6=NetworkUtils.tunnel_ipv6_available()),
             "outbounds": self.route_builder.build_outbounds(
                 socks_port=socks_port,
                 interface_name=interface_name,

@@ -10,6 +10,36 @@ from src.core.logger import logger
 from src.platform.factory import get_network_adapter, get_process_adapter
 
 
+def _detect_host_ipv6() -> bool:
+    """True when a physical interface carries IPv6 worth capturing.
+
+    A host with IPv6 behind an IPv4-only TUN leaks every IPv6 packet out of the
+    physical NIC, so capture follows real host state rather than a user toggle.
+    ULA counts: NAT66 hosts hold only ``fc00::/7`` and still leak. Loopback and
+    link-local are skipped, and so is our own TUN, so the TUN's own ULA address
+    never reads back as host support.
+    """
+    try:
+        import psutil
+
+        from src.utils.platform_utils import PlatformUtils
+
+        tun_name = PlatformUtils.get_tun_interface_name()
+        for name, addrs in psutil.net_if_addrs().items():
+            if name == tun_name:
+                continue
+            for addr in addrs:
+                if addr.family != socket.AF_INET6:
+                    continue
+                ip = addr.address.split("%")[0].lower()
+                if ip == "::1" or ip.startswith("fe80"):
+                    continue
+                return True
+    except Exception as e:
+        logger.debug(f"[NetworkUtils] IPv6 host probe failed: {e}")
+    return False
+
+
 class NetworkUtils:
     """Utilities for network operations."""
 
@@ -61,6 +91,11 @@ class NetworkUtils:
             return val.count(".") == 3
         except ValueError:
             return False
+
+    @staticmethod
+    def tunnel_ipv6_available() -> bool:
+        """True when the host has IPv6 the tunnel must capture."""
+        return _detect_host_ipv6()
 
     @staticmethod
     def check_internet_connection(host=DNS_IP_GOOGLE, port=53, timeout=3, retries=3):
