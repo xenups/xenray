@@ -125,21 +125,36 @@ DNS_IP_GOOGLE = "8.8.8.8"
 DNS_IP_GOOGLE_ALT = "8.8.4.4"
 DNS_IP_OPENDNS = "208.67.222.222"
 
-# TUN adapter gateway/subnet address — strictly IPv4-only.
-#
-# IPv6 is disabled deliberately to avoid system-stack prefix binding errors
-# ("need one more IPv6 address...") and IPv6-related latency spikes. The TUN
-# adapter exposes a single IPv4 subnet; DNS force-resolves in IPv4-only mode.
-TUN_GATEWAY_IPV4 = "10.0.0.1/16"
+# TUN interface networks. Narrow by design: a /30 leaves exactly the room a peer
+# address needs while staying small enough that it cannot swallow a real LAN that
+# happens to live inside 10/8 (the old 10.0.0.1/16 did). Candidates are tried in
+# order against the live route table — see src/services/connection/tun_network_plan.py.
+TUN_IPV4_CANDIDATES = (
+    "172.18.0.1/30",
+    "172.19.0.1/30",
+    "172.20.0.1/30",
+    "172.21.0.1/30",
+    "172.22.0.1/30",
+)
 
-# TUN system routing table capture — IPv4 default route only (IPv6 is disabled).
-TUN_ROUTE_IPV4 = "0.0.0.0/0"
-
-# IPv6 capture, used only when the host actually has IPv6 (see
+# IPv6 TUN networks, used only when the host genuinely routes IPv6 (see
 # NetworkUtils.tunnel_ipv6_available). A ULA /126, never /128: the sing-box
 # system stack derives a gateway from the prefix and systemd-resolved registers
-# prefix+1 as a DNS upstream, so a single-address prefix breaks both.
-TUN_GATEWAY_IPV6 = "fc00::10:0:0:1/126"
+# prefix+1 as a DNS upstream, so a single-address prefix breaks both. /128 is
+# still correct for the proxy endpoint host route.
+TUN_IPV6_CANDIDATES = (
+    "fc00::172:18:0:1/126",
+    "fc00::172:19:0:1/126",
+    "fc00::172:20:0:1/126",
+    "fc00::172:21:0:1/126",
+    "fc00::172:22:0:1/126",
+)
+
+TUN_GATEWAY_IPV4 = TUN_IPV4_CANDIDATES[0]
+TUN_GATEWAY_IPV6 = TUN_IPV6_CANDIDATES[0]
+
+# TUN system routing table capture — the default route of each captured family.
+TUN_ROUTE_IPV4 = "0.0.0.0/0"
 TUN_ROUTE_IPV6 = "::/0"
 
 # Windows NCSI probe domains — must always resolve via the direct (local) path

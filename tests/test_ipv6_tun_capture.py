@@ -1,15 +1,17 @@
-"""IPv6 capture on the TUN: host probe, config shape, and core acceptance.
+"""IPv6 capture on the TUN: host routing evidence, config shape, core acceptance.
 
 The old behaviour was IPv4-only everywhere, which on a host that has IPv6 means
-every IPv6 packet leaves through the physical NIC untunnelled. Capture is now
-driven by the real host state, so these tests pin that state explicitly instead
-of depending on the machine running the suite.
+every IPv6 packet leaves through the physical NIC untunnelled. Capture now
+follows the host's actual ``::/0`` route, so these tests pin the route and the
+egress interface's addresses instead of depending on the machine running the
+suite.
 """
 
 import json
 import socket
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -17,8 +19,10 @@ import pytest
 
 from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, TUN_ROUTE_IPV4, TUN_ROUTE_IPV6
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
+from src.core.tun_network_plan import TunNetworkPlan
 from src.services.connection.tun_injector import TunInjector
-from src.utils.network_utils import NetworkUtils, _detect_host_ipv6, _has_capturable_ipv6, _interface_can_carry_ipv6
+from src.utils.ip_classification import classify_ipv6, is_host_capable_ipv6
+from src.utils.network_utils import NetworkUtils, _detect_host_ipv6
 
 _REAL_SEAM = NetworkUtils.tunnel_ipv6_available  # captured before the autouse fixture patches it
 TUN_NAME = "xenray-tun"
@@ -29,116 +33,119 @@ def _addr(family, address):
     return Mock(family=family, address=address)
 
 
-def _stats(up: bool = True):
-    return Mock(isup=up)
+@contextmanager
+def _pinned(ipv6: bool):
+    """Pin the host's IPv6 state and the TUN allocation derived from it."""
+    plan = TunNetworkPlan(ipv4=TUN_GATEWAY_IPV4, ipv6=TUN_GATEWAY_IPV6 if ipv6 else None)
+    with (
+        patch.object(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: ipv6)),
+        patch("src.core.config_builders.singbox_config_builder.detect_plan_from_host", return_value=plan),
+        patch("src.services.connection.tun_injector.detect_plan_from_host", return_value=plan),
+    ):
+        yield plan
 
 
-def _detect(addrs_by_iface: dict, stats_by_iface: dict | None = None) -> bool:
-    """Run the probe; interfaces default to "up" unless a stats entry says otherwise."""
-    stats = stats_by_iface if stats_by_iface is not None else {name: _stats() for name in addrs_by_iface}
-    with patch("psutil.net_if_addrs", return_value=addrs_by_iface), patch(
-        "psutil.net_if_stats", return_value=stats
-    ), patch(
-        "src.utils.platform_utils.PlatformUtils.get_tun_interface_name",
-        return_value=TUN_NAME,
+def _route(interface="Ethernet 3", ifindex=7, metric=25):
+    return {
+        "family": 6,
+        "destination": "::/0",
+        "interface": interface,
+        "ifindex": ifindex,
+        "gateway": "fe80::1",
+        "metric": metric,
+    }
+
+
+def _detect(route=None, addrs_by_iface=None) -> bool:
+    """Run the probe against a fixed route table and interface address book."""
+    addrs = addrs_by_iface if addrs_by_iface is not None else {}
+    adapter = Mock()
+    adapter.get_ipv6_default_route.return_value = route
+    with (
+        patch("src.platform.factory.get_network_adapter", return_value=adapter),
+        patch("psutil.net_if_addrs", return_value=addrs),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value=TUN_NAME),
     ):
         return _detect_host_ipv6()
 
 
 # ---------------------------------------------------------------------------
-# Host probe
+# Host probe: routing evidence, not adapter names
 # ---------------------------------------------------------------------------
 
 
 def test_ipv4_only_host_has_no_tunnel_ipv6():
-    assert not _detect({"Ethernet 3": [_addr(socket.AF_INET, "192.168.70.106")]})
+    assert not _detect(route=None, addrs_by_iface={"Ethernet 3": [_addr(socket.AF_INET, "192.168.70.106")]})
 
 
-def test_loopback_and_link_local_are_not_host_ipv6():
-    addrs = [
-        _addr(socket.AF_INET6, "::1"),
-        _addr(socket.AF_INET6, "fe80::1%12"),
-    ]
-    assert not _detect({"Ethernet 3": addrs})
+def test_default_route_is_the_evidence():
+    addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]}
+    assert _detect(_route(), addrs)
 
 
-def test_global_ipv6_is_detected():
-    assert _detect({"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]})
+def test_route_without_a_usable_address_captures_nothing():
+    """A ::/0 pointing at an interface that holds only link-local is not a v6 path."""
+    addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "fe80::1%12")]}
+    assert not _detect(_route(), addrs)
 
 
-def test_ula_is_detected_because_nat66_hosts_still_leak():
-    assert _detect({"Ethernet 3": [_addr(socket.AF_INET6, "fd12:3456:789a::1")]})
+def test_ula_egress_counts_because_nat66_hosts_still_leak():
+    addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "fd12:3456:789a::5")]}
+    assert _detect(_route(), addrs)
 
 
-def test_our_own_tun_address_does_not_count_as_host_support():
-    """Otherwise the tunnel's own ULA would report itself as host IPv6 forever."""
-    assert not _detect({TUN_NAME: [_addr(socket.AF_INET6, "fc00::10:0:0:1")]})
+def test_our_own_tun_default_route_is_never_the_upstream():
+    """While connected the TUN installs ::/0; that must not feed its own capture decision."""
+    addrs = {TUN_NAME: [_addr(socket.AF_INET6, "fc00::172:18:0:1")]}
+    assert not _detect(_route(interface=TUN_NAME), addrs)
+
+
+def test_virtual_adapter_with_a_real_default_route_counts():
+    """Eligibility follows routing, not the adapter's pedigree: a VPN or tether is a path."""
+    addrs = {"Tailscale": [_addr(socket.AF_INET6, "fd7a:115c:a1e0::1")]}
+    assert _detect(_route(interface="Tailscale"), addrs)
+
+
+def test_virtual_adapter_without_a_default_route_does_not():
+    addrs = {
+        "vEthernet (WSL)": [_addr(socket.AF_INET6, "fd00::1")],
+        "Ethernet 3": [_addr(socket.AF_INET6, "fe80::1%12")],
+    }
+    assert not _detect(route=None, addrs_by_iface=addrs)
 
 
 def test_probe_failure_degrades_to_ipv4_only():
-    with patch("psutil.net_if_addrs", side_effect=OSError("no psutil")):
+    adapter = Mock()
+    adapter.get_ipv6_default_route.side_effect = RuntimeError("powershell missing")
+    with patch("src.platform.factory.get_network_adapter", return_value=adapter):
         assert _detect_host_ipv6() is False
 
 
-def test_down_interface_does_not_enable_capture():
-    """A disconnected adapter keeps its address but routes nothing."""
-    assert not _detect(
-        {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]},
-        {"Ethernet 3": _stats(up=False)},
-    )
-
-
-def test_interface_missing_from_stats_is_ineligible():
-    assert not _detect(
-        {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]},
-        {},
-    )
-
-
-def test_virtual_adapters_cannot_enable_capture():
-    """Stale hypervisor/VPN/tethering adapters advertise addresses they cannot route."""
-    for name in (
-        "vEthernet (WSL)",
-        "Hyper-V Virtual Ethernet Adapter",
-        "VMware Network Adapter VMnet8",
-        "Teredo Tunneling Pseudo-Interface",
-        "Local Area Connection* 12",
-        "Tailscale",
-        "docker0",
-    ):
-        assert not _detect({name: [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]}), name
-
-
-def test_real_interface_wins_when_a_virtual_one_is_also_present():
-    addrs = {
-        "vEthernet (WSL)": [_addr(socket.AF_INET6, "fd00::1")],
-        "Ethernet 3": [_addr(socket.AF_INET6, "fd12:3456:789a::5")],
-    }
-    assert _detect(addrs)
-
-
-def test_interface_eligibility_is_explicit():
-    assert _interface_can_carry_ipv6("Ethernet 3", _stats(), TUN_NAME)
-    assert not _interface_can_carry_ipv6(TUN_NAME, _stats(), TUN_NAME)
-    assert not _interface_can_carry_ipv6("Ethernet 3", _stats(up=False), TUN_NAME)
-    assert not _interface_can_carry_ipv6("Ethernet 3", None, TUN_NAME)
-    assert not _interface_can_carry_ipv6("vEthernet (WSL)", _stats(), TUN_NAME)
-
-
-def test_capturable_address_selection():
-    assert _has_capturable_ipv6([_addr(socket.AF_INET6, "fd12:3456:789a::1")])
-    assert _has_capturable_ipv6([_addr(socket.AF_INET6, "2a02:4540:24:5::1")])
-    assert not _has_capturable_ipv6([_addr(socket.AF_INET6, "fe80::1%12")])
-    assert not _has_capturable_ipv6([_addr(socket.AF_INET6, "::1")])
-    assert not _has_capturable_ipv6([_addr(socket.AF_INET, "192.168.70.106")])
-    assert not _has_capturable_ipv6([])
+def test_route_without_an_interface_name_is_ignored():
+    assert not _detect(_route(interface=None), {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540::1")]})
 
 
 def test_public_seam_delegates_to_the_probe(monkeypatch):
     monkeypatch.setattr(NetworkUtils, "tunnel_ipv6_available", _REAL_SEAM)
-    with patch("src.utils.network_utils._detect_host_ipv6", return_value=True) as probe:
+    addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]}
+    adapter = Mock()
+    adapter.get_ipv6_default_route.return_value = _route()
+    with (
+        patch("src.platform.factory.get_network_adapter", return_value=adapter),
+        patch("psutil.net_if_addrs", return_value=addrs),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value=TUN_NAME),
+    ):
         assert NetworkUtils.tunnel_ipv6_available() is True
-    probe.assert_called_once()
+
+
+def test_link_local_range_is_classified_semantically():
+    """FE80::/10 spans fe80..febf; a "fe80" prefix test misses most of it."""
+    for address in ("fe80::1", "fe82::1", "fea0::1", "febf:ffff::1"):
+        assert classify_ipv6(address).value == "link_local", address
+    for address in ("fc00::1", "fd12::1"):
+        assert classify_ipv6(address).value == "ula", address
+    assert is_host_capable_ipv6("2a02:4540::1")
+    assert not is_host_capable_ipv6("fe80::1%12")
 
 
 # ---------------------------------------------------------------------------
@@ -162,11 +169,11 @@ def test_singbox_tun_captures_ipv6_when_the_host_has_it():
     assert inbound["address"] == [TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6]
 
 
-def test_singbox_builder_uses_the_host_probe(monkeypatch):
+def test_singbox_builder_uses_the_host_probe():
     from src.core.config_builders.singbox_config_builder import SingboxConfigBuilder
 
-    monkeypatch.setattr(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: True))
-    cfg = SingboxConfigBuilder().build(socks_port=10805, proxy_server_ip=["188.114.99.6"])
+    with _pinned(True):
+        cfg = SingboxConfigBuilder().build(socks_port=10805, proxy_server_ip=["188.114.99.6"])
     assert cfg["inbounds"][0]["address"] == [TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6]
 
 
@@ -180,7 +187,7 @@ def _injector() -> TunInjector:
 
 def _injected(ipv6: bool) -> dict:
     config = {"inbounds": [], "outbounds": [{"protocol": "freedom", "tag": "direct"}], "routing": {"rules": []}}
-    with patch.object(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: ipv6)):
+    with _pinned(ipv6):
         _injector().inject(config, dns_servers=["1.1.1.1"], mtu=1420)
     return config
 
@@ -226,7 +233,7 @@ def test_singbox_accepts_generated_tun_config(tmp_path, ipv6):
         pytest.skip(f"{binary.name} not present (bin/ is not committed)")
     from src.core.config_builders.singbox_config_builder import SingboxConfigBuilder
 
-    with patch.object(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: ipv6)):
+    with _pinned(ipv6):
         cfg = SingboxConfigBuilder().build(socks_port=10805, proxy_server_ip=["188.114.99.6"])
     path = tmp_path / "sb.json"
     path.write_text(json.dumps(cfg), encoding="utf-8")
@@ -244,7 +251,7 @@ def test_xray_accepts_generated_tun_config(tmp_path, ipv6):
         "outbounds": [{"protocol": "freedom", "tag": "direct"}],
         "routing": {"rules": [], "domainStrategy": "AsIs"},
     }
-    with patch.object(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: ipv6)):
+    with _pinned(ipv6):
         _injector().inject(config, dns_servers=["1.1.1.1"], mtu=1420, proxy_server_ips=["188.114.99.6"])
     path = tmp_path / "xray.json"
     path.write_text(json.dumps(config), encoding="utf-8")

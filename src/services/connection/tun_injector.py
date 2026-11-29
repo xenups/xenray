@@ -19,12 +19,11 @@ from src.core.constants import (
     TAG_BLOCK,
     TAG_DIRECT,
     TAG_PROXY,
-    TUN_GATEWAY_IPV4,
-    TUN_GATEWAY_IPV6,
     TUN_ROUTE_IPV4,
     TUN_ROUTE_IPV6,
     XRAY_COUNTRY_GEOIP,
 )
+from src.core.tun_network_plan import detect_plan_from_host
 from src.services.connection.dns_configurator import DnsConfigurator
 from src.utils.network_utils import NetworkUtils
 
@@ -62,14 +61,15 @@ class TunInjector:
             proxy_server_ips = []
 
         # An IPv6 address without a ::/0 capture leaves IPv6 untunnelled, and a
-        # ::/0 without an address is not a working v6 path, so both move together.
-        ipv6 = NetworkUtils.tunnel_ipv6_available()
+        # ::/0 without an address is not a working v6 path, so both move together
+        # — deliberately, from one plan, never from two independent flags.
+        plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
         tun_settings = {
             "name": "xenray-tun",
             "mtu": mtu,
-            "gateway": [TUN_GATEWAY_IPV4] + ([TUN_GATEWAY_IPV6] if ipv6 else []),
+            "gateway": plan.addresses(),
             "dns": dns_servers,
-            "autoSystemRoutingTable": [TUN_ROUTE_IPV4] + ([TUN_ROUTE_IPV6] if ipv6 else []),
+            "autoSystemRoutingTable": [TUN_ROUTE_IPV4] + ([TUN_ROUTE_IPV6] if plan.captures_ipv6 else []),
         }
 
         # Windows TUN improvements (Xray v26.10.10): autoSystemWfpBlockLeak

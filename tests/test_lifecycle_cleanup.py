@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 from src.core.connection_manager import ConnectionManager
+from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6
 from src.services.core_engines.singbox_service import SingboxService
 
 
@@ -105,8 +106,8 @@ def test_failed_connect_does_not_tear_down_twice():
 # ---------------------------------------------------------------------------
 
 
-V4 = "10.0.0.1"
-V6 = "fc00::10:0:0:1"
+V4 = TUN_GATEWAY_IPV4.split("/")[0]
+V6 = TUN_GATEWAY_IPV6.split("/")[0]
 
 
 def _adapter_ready_for(*ready_ips):
@@ -126,10 +127,10 @@ def _tun_config(*addresses):
 @pytest.mark.parametrize(
     "addresses, ready, expected",
     [
-        (["10.0.0.1/16"], [V4], True),  # IPv4-only host keeps working
-        (["10.0.0.1/16", "fc00::10:0:0:1/126"], [V4], False),  # IPv6 missing
-        (["10.0.0.1/16", "fc00::10:0:0:1/126"], [V4, V6], True),  # both families
-        (["10.0.0.1/16", "fc00::10:0:0:1/126"], [V6], False),  # IPv4 missing
+        ([TUN_GATEWAY_IPV4], [V4], True),  # IPv4-only host keeps working
+        ([TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6], [V4], False),  # IPv6 missing
+        ([TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6], [V4, V6], True),  # both families
+        ([TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6], [V6], False),  # IPv4 missing
     ],
 )
 def test_tun_readiness_covers_every_configured_address(service, addresses, ready, expected):
@@ -146,6 +147,7 @@ def test_tun_readiness_covers_every_configured_address(service, addresses, ready
 
 def test_tun_readiness_defaults_to_ipv4_when_no_config_is_given(service):
     adapter = _adapter_ready_for(V4)
+    assert V4 == TUN_GATEWAY_IPV4.split("/")[0], "the default must be the configured TUN gateway"
     with (
         patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
         patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value="SINGTUN"),
@@ -159,7 +161,7 @@ def test_startup_fails_and_kills_the_core_when_ipv6_never_appears(service):
     adapter.get_primary_interface.return_value = ("Wi-Fi", "192.168.1.10", "192.168.1.0/24", "192.168.1.1")
     adapter.get_system_dns_servers.return_value = ["1.1.1.1"]
     service._config_builder = MagicMock()
-    service._config_builder.build.return_value = _tun_config("10.0.0.1/16", "fc00::10:0:0:1/126")
+    service._config_builder.build.return_value = _tun_config(TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6)
 
     with (
         patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
@@ -181,7 +183,7 @@ def test_startup_succeeds_when_both_families_are_present(service):
     adapter.get_primary_interface.return_value = ("Wi-Fi", "192.168.1.10", "192.168.1.0/24", "192.168.1.1")
     adapter.get_system_dns_servers.return_value = ["1.1.1.1"]
     service._config_builder = MagicMock()
-    service._config_builder.build.return_value = _tun_config("10.0.0.1/16", "fc00::10:0:0:1/126")
+    service._config_builder.build.return_value = _tun_config(TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6)
 
     with (
         patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
@@ -195,3 +197,50 @@ def test_startup_succeeds_when_both_families_are_present(service):
     ):
         assert service.start(xray_socks_port=10805) == 4321
     service._proc.stop.assert_not_called()
+
+
+def test_each_connect_reallocates_from_current_host_state(service):
+    """A connect after a network change must not reuse the previous TUN networks.
+
+    The allocation is recomputed per connect (no module cache), so the plan can
+    follow a host that gained or lost IPv6, or whose LAN moved into a candidate.
+    """
+    from src.core.config_builders.singbox_config_builder import SingboxConfigBuilder
+    from src.core.tun_network_plan import TunNetworkPlan
+
+    plans = iter(
+        [
+            TunNetworkPlan(ipv4="172.18.0.1/30"),
+            TunNetworkPlan(ipv4="172.19.0.1/30", ipv6="fc00::172:19:0:1/126"),
+        ]
+    )
+    service._config_builder = SingboxConfigBuilder()
+    captured = []
+
+    def _capture(config):
+        captured.append([inbound["address"] for inbound in config["inbounds"] if inbound.get("type") == "tun"][0])
+        return True
+
+    adapter = MagicMock()
+    adapter.is_interface_ready.return_value = True
+    adapter.get_primary_interface.return_value = ("Wi-Fi", "192.168.1.10", "192.168.1.0/24", "192.168.1.1")
+    adapter.get_system_dns_servers.return_value = ["1.1.1.1"]
+
+    with (
+        patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
+        patch(
+            "src.core.config_builders.singbox_config_builder.detect_plan_from_host", side_effect=lambda **_: next(plans)
+        ),
+        patch("src.platform.windows.settings._suppress_smhr"),
+        patch.object(service, "_pre_launch_cleanup"),
+        patch.object(service, "_wait_for_xray_ready", return_value=True),
+        patch.object(service, "_write_config_and_start", side_effect=_capture),
+        patch.object(service._route_manager, "setup_routes"),
+        patch.object(service._route_manager, "cleanup_routes"),
+        patch.object(service._proc, "is_running", return_value=True),
+    ):
+        service.start(xray_socks_port=10805)
+        service.start(xray_socks_port=10805)
+
+    assert captured[0] == ["172.18.0.1/30"]
+    assert captured[1] == ["172.19.0.1/30", "fc00::172:19:0:1/126"]

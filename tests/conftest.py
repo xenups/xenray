@@ -74,6 +74,22 @@ from loguru import logger  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _active_tun_network_plan(monkeypatch):
+    """Pin the TUN allocation: the candidate pool is checked against the real route
+    table, so an unpinned suite would pick a different prefix on every host."""
+    from src.core.constants import TUN_GATEWAY_IPV4
+    from src.core.tun_network_plan import TunNetworkPlan
+
+    plan = TunNetworkPlan(ipv4=TUN_GATEWAY_IPV4, ipv6=None, ipv4_reason="pinned", ipv6_reason="host has no IPv6 path")
+    for module in (
+        "src.core.config_builders.singbox_config_builder",
+        "src.services.connection.tun_injector",
+    ):
+        monkeypatch.setattr(f"{module}.detect_plan_from_host", lambda capture_ipv6=False: plan, raising=False)
+    return plan
+
+
+@pytest.fixture(autouse=True)
 def _host_ipv6_absent(monkeypatch):
     """Pin the TUN IPv6 decision to "host has none".
 

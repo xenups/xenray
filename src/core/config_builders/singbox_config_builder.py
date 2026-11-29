@@ -15,11 +15,13 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Union
 
+from src.core.constants import TUN_GATEWAY_IPV6
 from src.core.logger import logger
 from src.core.singbox.builders.country_rules_injector import CountryRulesInjector
 from src.core.singbox.builders.dns_config_builder import DnsConfigBuilder
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.core.singbox.builders.user_rules_injector import UserRulesInjector
+from src.core.tun_network_plan import detect_plan_from_host
 from src.utils.network_utils import NetworkUtils
 
 
@@ -129,10 +131,19 @@ class SingboxConfigBuilder:
         proxy_ips = self.filter_real_ips(proxy_list)
         proxy_domains = self.filter_domains(proxy_list)
 
+        # One allocation per build: the TUN addresses and the captured families
+        # come from the same decision, so they can never disagree.
+        plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
+
         cfg: dict = {
             "log": {"level": "warn", "timestamp": True},
             "dns": self.dns_builder.build(local_dns_server=local_dns_server),
-            "inbounds": self.route_builder.build_inbounds(mtu=mtu, ipv6=NetworkUtils.tunnel_ipv6_available()),
+            "inbounds": self.route_builder.build_inbounds(
+                mtu=mtu,
+                ipv6=plan.captures_ipv6,
+                tun_ipv4=plan.ipv4,
+                tun_ipv6=plan.ipv6 or TUN_GATEWAY_IPV6,
+            ),
             "outbounds": self.route_builder.build_outbounds(
                 socks_port=socks_port,
                 interface_name=interface_name,

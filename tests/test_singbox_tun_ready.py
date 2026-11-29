@@ -123,7 +123,7 @@ class TestSingboxTunReadyRegression:
     """Regression test suite for SingboxService TUN interface readiness."""
 
     def test_reproduce_legacy_failure_path(self):
-        """Document that passing TUN_GATEWAY_IPV4 ('10.0.0.1/16') to socket fails with gaierror."""
+        """Document that passing the CIDR form of the TUN address to socket fails with gaierror."""
         assert "/" in TUN_GATEWAY_IPV4, "TUN_GATEWAY_IPV4 must contain CIDR prefix for this test"
         with pytest.raises(socket.gaierror):
             socket.create_connection((TUN_GATEWAY_IPV4, 80), timeout=0.1)
@@ -138,7 +138,7 @@ class TestSingboxTunReadyRegression:
             patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value="SINGTUN"),
         ):
             assert service._wait_for_tun_ready(timeout=1.0, poll_interval=0.05) is True
-            mock_adapter.is_interface_ready.assert_called_once_with("SINGTUN", "10.0.0.1")
+            mock_adapter.is_interface_ready.assert_called_once_with("SINGTUN", TUN_GATEWAY_IPV4.split("/")[0])
 
     def test_tun_ready_delayed_readiness(self, service):
         """Simulates Wintun creation latency: adapter not ready on first 2 attempts, ready on attempt 3."""
