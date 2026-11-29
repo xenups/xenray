@@ -6,7 +6,10 @@ from unittest.mock import MagicMock, patch
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.platform.windows.network import _is_virtual_adapter
 from src.services.core_engines.config_patcher import ConfigPatcher
-from src.services.monitoring.active_connectivity_monitor import ActiveConnectivityMonitor
+from src.services.monitoring.active_connectivity_monitor import (
+    PROBE_NO_RESPONSE,
+    ActiveConnectivityMonitor,
+)
 from src.services.monitoring.auto_reconnect_service import AutoReconnectService
 from src.services.monitoring.passive_log_monitor import PassiveLogMonitor
 
@@ -51,83 +54,27 @@ class TestPhase1CoreConfig:
 class TestPhase2ActiveAdaptiveProbing:
     """Test Phase 2: Active & Adaptive Probing Redesign."""
 
-    def test_lazy_throughput_gating_suppresses_probe(self):
-        """Valid incoming payload on TUN adapter suppresses active probe."""
-        monitor = ActiveConnectivityMonitor()
-        monitor._last_rx_bytes = 1000
-
-        with patch("psutil.net_io_counters") as mock_io:
-            # pernic=True containing SINGTUN adapter with > 1024 delta_rx
-            mock_io.return_value = {
-                "SINGTUN": MagicMock(bytes_recv=2500, bytes_sent=5000),
-            }
-            assert monitor._check_traffic_flow() is True
-            assert monitor._last_rx_bytes == 2500
-
-    def test_retransmission_storm_does_not_suppress_probe(self):
-        """CRITICAL: During WAN outage, outgoing SYN retries (high bytes_sent) with
-        0 incoming payload (delta_rx = 0) must NOT suppress probing."""
-        monitor = ActiveConnectivityMonitor()
-        monitor._last_rx_bytes = 5000
-
-        with patch("psutil.net_io_counters") as mock_io:
-            # Massive burst of outgoing packets (50KB retried), but 0 incoming bytes
-            mock_io.return_value = {
-                "SINGTUN": MagicMock(bytes_recv=5000, bytes_sent=55000),
-            }
-            assert monitor._check_traffic_flow() is False
-            assert monitor._last_rx_bytes == 5000
-
-    def test_tun_rebuild_counter_reset_guard(self):
-        """When TUN adapter is rebuilt, counters reset (now_rx < last_rx). Must reset cleanly without negative delta."""
-        monitor = ActiveConnectivityMonitor()
-        monitor._last_rx_bytes = 500000
-
-        with patch("psutil.net_io_counters") as mock_io:
-            # Newly spawned adapter starts at low counter (e.g. 200 bytes)
-            mock_io.return_value = {
-                "SINGTUN": MagicMock(bytes_recv=200, bytes_sent=100),
-            }
-            assert monitor._check_traffic_flow() is False
-            # Baseline updated cleanly to the new adapter counter
-            assert monitor._last_rx_bytes == 200
-
-    def test_proxy_mode_no_tun_safely_bypasses_gating(self):
-        """In Proxy mode (no TUN adapter present), gating returns False so active SOCKS5 heartbeat runs."""
-        monitor = ActiveConnectivityMonitor()
-        monitor._last_rx_bytes = 0
-
-        with patch("psutil.net_io_counters") as mock_io:
-            # Only physical adapters present, no TUN
-            mock_io.return_value = {
-                "Ethernet 2": MagicMock(bytes_recv=10000, bytes_sent=10000),
-            }
-            assert monitor._check_traffic_flow() is False
-
-    def test_third_party_wintun_adapter_is_ignored(self):
-        """Generic 'wintun' adapter from third-party VPN must NOT be bound."""
-        monitor = ActiveConnectivityMonitor()
-
-        with patch("psutil.net_io_counters") as mock_io:
-            mock_io.return_value = {
-                "wintun": MagicMock(bytes_recv=50000, bytes_sent=50000),
-            }
-            assert monitor._get_tun_io_counters() is None
-
-    def test_socks5_tunnel_handshake_atyp3_payload(self):
-        monitor = ActiveConnectivityMonitor()
-        with patch("socket.create_connection") as mock_conn:
-            mock_sock = MagicMock()
-            mock_conn.return_value.__enter__.return_value = mock_sock
-            # SOCKS5 greeting response (0x05, 0x00) + connect response (0x05, 0x00, ...)
-            mock_sock.recv.side_effect = [b"\x05\x00", b"\x05\x00\x00\x01\x01\x01\x01\x01\x00\x50"]
-
-            assert monitor._probe_socks_tunnel(10805) is True
-            # Verify greeting sent
-            mock_sock.sendall.assert_any_call(b"\x05\x01\x00")
-            # Verify CONNECT to cp.cloudflare.com:80 via ATYP=0x03 sent (zero local DNS leak)
-            expected_connect = b"\x05\x01\x00\x03\x11cp.cloudflare.com\x00\x50"
-            mock_sock.sendall.assert_any_call(expected_connect)
+    def test_tun_traffic_cannot_mask_a_dead_proxy(self):
+        """CRITICAL: busy TUN traffic (direct-rule bypass, retries) must not be
+        read as health. LOST is driven by the real probe alone."""
+        lost = []
+        monitor = ActiveConnectivityMonitor(
+            socks_port_getter=lambda: 10805,
+            on_connectivity_lost=lambda: lost.append(1),
+        )
+        with patch("psutil.net_io_counters") as mock_io, patch.object(
+            monitor, "_probe_socks_socket", return_value=PROBE_NO_RESPONSE
+        ), patch.object(monitor, "_verify_connectivity", return_value=False):
+            # 50 MB/s of incoming TUN payload — irrelevant to tunnel health.
+            mock_io.return_value = {"SINGTUN": MagicMock(bytes_recv=10**9, bytes_sent=10**9)}
+            monitor.start(session_id=1)
+            try:
+                for _ in range(6):
+                    monitor._check_connectivity()
+                time.sleep(0.2)
+            finally:
+                monitor.stop()
+        assert len(lost) == 1, "busy TUN counters must never suppress a real outage"
 
 
 class TestPhase3PhysicalNICFiltering:
