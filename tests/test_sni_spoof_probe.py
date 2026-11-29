@@ -182,7 +182,7 @@ class TestSniSpoofDisabledShortCircuit:
         monkeypatch.setattr(
             network_utils.NetworkUtils,
             "check_proxy_connectivity",
-            staticmethod(lambda port: True),
+            staticmethod(lambda port, **kwargs: True),
         )
         ok, result, _ = ConnectionTester.test_connection_sync({}, fetch_country=False, socks_port=10805)
         assert ok is True  # standard SOCKS path, no relay probe/fallback
@@ -224,7 +224,7 @@ class TestSniSpoofProxyRouting:
         monkeypatch.setattr(
             network_utils.NetworkUtils,
             "check_proxy_connectivity",
-            staticmethod(lambda port: True),
+            staticmethod(lambda port, **kwargs: True),
         )
         ok, result, country = ConnectionTester.test_connection_sync({}, fetch_country=False, socks_port=10805)
         assert ok is True
@@ -295,7 +295,7 @@ class TestSniSpoofRelayFallback:
         monkeypatch.setattr(
             network_utils.NetworkUtils,
             "check_proxy_connectivity",
-            staticmethod(lambda port: True),
+            staticmethod(lambda port, **kwargs: True),
         )
         ok, result, country = ConnectionTester.test_connection_sync({}, fetch_country=False, socks_port=10805)
         # Even though relay was down, the SOCKS fallback succeeded → no error.
@@ -320,7 +320,7 @@ class TestSniSpoofRelayFallback:
         monkeypatch.setattr(
             network_utils.NetworkUtils,
             "check_proxy_connectivity",
-            staticmethod(lambda port: False),
+            staticmethod(lambda port, **kwargs: False),
         )
         ok, result, country = ConnectionTester.test_connection_sync({}, fetch_country=False, socks_port=10805)
         assert ok is False

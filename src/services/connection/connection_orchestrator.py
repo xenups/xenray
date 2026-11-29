@@ -20,6 +20,7 @@ from src.utils.network_utils import NetworkUtils
 TUN_WARMUP_SECONDS = 3.5
 HEALTH_RETRIES = 3
 HEALTH_RETRY_DELAY_SECONDS = 1.0
+HEALTH_DEADLINE_SECONDS = 20.0  # whole verification, all attempts included
 
 
 class ConnectionOrchestrator:
@@ -326,8 +327,18 @@ class ConnectionOrchestrator:
         if trace:
             trace.mark("HEALTH_CHECK_START")
         last_latency = None
+        deadline = time.monotonic() + HEALTH_DEADLINE_SECONDS
         for attempt in range(1, HEALTH_RETRIES + 1):
-            success, latency, _ = ConnectionTester.test_connection_sync(config, socks_port=socks_port)
+            remaining = deadline - time.monotonic()
+            if remaining <= 1.0:
+                logger.warning(f"[ConnectionOrchestrator] Verification deadline reached after {attempt - 1} attempts")
+                break
+            # Each attempt gets its share of what is left, so the retries cannot
+            # multiply into a minute of startup when the tunnel is black-holed.
+            attempt_timeout = max(3.0, remaining / (HEALTH_RETRIES - attempt + 1))
+            success, latency, _ = ConnectionTester.test_connection_sync(
+                config, socks_port=socks_port, timeout=attempt_timeout
+            )
             if success:
                 logger.info(f"[ConnectionOrchestrator] Connection verified (attempt {attempt}): {latency}")
                 if trace:
