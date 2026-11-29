@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import ctypes
 import ipaddress
+import json
 import os
 import re
 import socket
 import subprocess
 import threading
+import time
 from ctypes import wintypes
 from typing import Callable, Optional, Tuple
 
@@ -148,6 +150,60 @@ VIRTUAL_ADAPTER_KEYWORDS = (
     "xenray",
     "xenray-tun",
 )
+
+
+_ROUTE_TABLE_SCRIPT = (
+    "Get-NetRoute -ErrorAction SilentlyContinue | "
+    "Select-Object AddressFamily,DestinationPrefix,InterfaceIndex,InterfaceAlias,NextHop,RouteMetric | "
+    "ConvertTo-Json -Compress"
+)
+
+
+def read_route_table() -> list[dict]:
+    """The Windows route table via ``Get-NetRoute``, in the shared row shape.
+
+    Route membership and metrics are the only evidence that an address family is
+    genuinely routable, and PowerShell's JSON output is locale-independent —
+    unlike ``route print`` / ``netsh`` tables, whose headers and columns are
+    translated. Costs one ~300 ms call; callers cache it per connect.
+    """
+    if os.name != "nt":
+        return []
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _ROUTE_TABLE_SCRIPT],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return []
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(payload, dict):
+        payload = [payload]
+    rows = []
+    for item in payload:
+        # Get-NetRoute serialises AddressFamily as the IpVersion-ish enum:
+        # IPv4 = 2, IPv6 = 23 (NOT 6). Anything else is treated as IPv4 so a new
+        # constant cannot silently hide the IPv6 default route — which is exactly
+        # how a dual-stack host was reported as having no IPv6 path.
+        family = item.get("AddressFamily")
+        rows.append(
+            {
+                "family": 6 if family in (23, 6, "IPv6") else 4,
+                "destination": item.get("DestinationPrefix"),
+                "interface": item.get("InterfaceAlias"),
+                "ifindex": item.get("InterfaceIndex"),
+                "gateway": item.get("NextHop"),
+                "metric": item.get("RouteMetric") or 0,
+            }
+        )
+    return rows
 
 
 def _is_virtual_adapter(name: str, desc: str) -> bool:
@@ -331,8 +387,19 @@ def _get_subnet(ip: str) -> str:
 class WindowsNetworkAdapter(INetworkAdapter):
     """Physical NIC discovery via IP Helper API (GetAdaptersAddresses)."""
 
+    _route_table_cache: Optional[tuple] = None
+
     def get_physical_nic_candidates(self) -> list[dict]:
         return get_physical_nic_candidates()
+
+    def get_route_table(self) -> list[dict]:
+        """Windows route table (cached briefly: a connect reads it several times)."""
+        now = time.monotonic()
+        if self._route_table_cache and now - self._route_table_cache[0] < 3.0:
+            return self._route_table_cache[1]
+        rows = read_route_table()
+        self._route_table_cache = (now, rows)
+        return rows
 
     def get_physical_lan_ip(self) -> Optional[str]:
         """Primary physical LAN IPv4 from IP Helper + default-route egress."""

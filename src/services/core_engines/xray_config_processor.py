@@ -378,10 +378,10 @@ class XrayConfigProcessor:
             # Also extract destination redirect address if this is a repack outbound (e.g. tls-repack-dns)
             elif outbound.get("settings", {}).get("redirect"):
                 redirect = outbound["settings"]["redirect"]
-                if ":" in redirect:
-                    addr = redirect.rsplit(":", 1)[0]
-                else:
-                    addr = redirect
+                host, _, port = redirect.rpartition(":")
+                # A bare IPv6 literal has colons but no port; only strip a
+                # numeric tail, never a IPv6 group.
+                addr = host if port.isdigit() and host else redirect
                 if addr:
                     addresses.append(addr)
 

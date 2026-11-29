@@ -9,77 +9,50 @@ from src.core.constants import DNS_IP_GOOGLE
 from src.core.logger import logger
 from src.platform.factory import get_network_adapter, get_process_adapter
 
-# Interface names whose IPv6 must never switch capture on. A virtual adapter
-# keeps its address after the VPN, hypervisor or phone tether it belonged to is
-# gone, and a disconnected Wi-Fi Direct adapter advertises addresses it cannot
-# route — capturing because of one of those buys an IPv6 route into a black hole.
-NON_ROUTING_INTERFACE_MARKERS = (
-    "vethernet",
-    "hyper-v",
-    "vmware",
-    "virtualbox",
-    "loopback",
-    "teredo",
-    "isatap",
-    "wi-fi direct",
-    "local area connection*",
-    "bluetooth",
-    "docker",
-    "veth",
-    "br-",
-    "tailscale",
-    "wintun",
-    "tap",
-    "npcap",
-)
 
-
-def _interface_can_carry_ipv6(name: str, stats, tun_name: str) -> bool:
-    """Eligibility of one interface: up, not virtual, not our own TUN."""
-    lowered = name.lower()
-    if lowered == tun_name.lower():
-        return False
-    if any(marker in lowered for marker in NON_ROUTING_INTERFACE_MARKERS):
-        return False
-    return bool(stats is not None and stats.isup)
-
-
-def _has_capturable_ipv6(addrs) -> bool:
-    """An address that is neither loopback nor link-local.
-
-    ULA counts: NAT66 hosts hold only ``fc00::/7`` and still leak.
-    """
-    for addr in addrs:
-        if addr.family != socket.AF_INET6:
-            continue
-        ip = addr.address.split("%")[0].lower()
-        if ip == "::1" or ip.startswith("fe80"):
-            continue
-        return True
-    return False
-
-
-def _detect_host_ipv6() -> bool:
-    """True when an interface that can actually route carries IPv6 worth capturing.
-
-    A host with IPv6 behind an IPv4-only TUN leaks every IPv6 packet out of the
-    physical NIC, so capture follows real host state rather than a user toggle.
-    """
+def _interface_addresses(interface_name: str) -> list:
+    """IPv6 addresses bound to one interface (empty when the name is unknown)."""
     try:
         import psutil
 
-        from src.utils.platform_utils import PlatformUtils
-
-        tun_name = PlatformUtils.get_tun_interface_name()
-        stats = psutil.net_if_stats()
-        for name, addrs in psutil.net_if_addrs().items():
-            if not _interface_can_carry_ipv6(name, stats.get(name), tun_name):
-                continue
-            if _has_capturable_ipv6(addrs):
-                return True
+        return [
+            addr.address
+            for addr in psutil.net_if_addrs().get(interface_name, [])
+            if addr.family == socket.AF_INET6 and addr.address
+        ]
     except Exception as e:
-        logger.debug(f"[NetworkUtils] IPv6 host probe failed: {e}")
-    return False
+        logger.debug(f"[NetworkUtils] address scan for {interface_name} failed: {e}")
+        return []
+
+
+def _detect_host_ipv6() -> bool:
+    """True when the host actually routes IPv6 out of a usable interface.
+
+    Evidence is the ``::/0`` route, not an adapter name or an address prefix: a
+    host whose only IPv6 is link-local has no default route, a virtual adapter
+    with a real default route is a legitimate upstream, and our own TUN — which
+    installs ``::/0`` while connected — must never be mistaken for it. The
+    egress interface additionally has to carry a globally routable or ULA
+    address, because a default route without a source address captures nothing.
+    """
+    from src.platform.factory import get_network_adapter
+    from src.utils.ip_classification import is_host_capable_ipv6
+    from src.utils.platform_utils import PlatformUtils
+
+    try:
+        route = get_network_adapter().get_ipv6_default_route()
+    except Exception as e:
+        logger.debug(f"[NetworkUtils] IPv6 route probe failed: {e}")
+        return False
+    if not route:
+        return False
+    interface = route.get("interface")
+    if not interface:
+        return False
+    tun_name = PlatformUtils.get_tun_interface_name()
+    if interface.lower() == tun_name.lower():
+        return False
+    return any(is_host_capable_ipv6(address) for address in _interface_addresses(interface))
 
 
 class NetworkUtils:
