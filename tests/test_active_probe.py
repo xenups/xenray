@@ -5,11 +5,7 @@ from __future__ import annotations
 import time
 from unittest.mock import patch
 
-from src.services.monitoring.active_connectivity_monitor import (
-    PROBE_NO_RESPONSE,
-    PROBE_OK,
-    ActiveConnectivityMonitor,
-)
+from src.services.monitoring.active_connectivity_monitor import PROBE_NO_RESPONSE, PROBE_OK, ActiveConnectivityMonitor
 
 
 def _wait_for(condition, timeout: float = 3.0):

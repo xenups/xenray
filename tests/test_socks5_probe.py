@@ -19,11 +19,7 @@ from src.services.monitoring.active_connectivity_monitor import (
     PROBE_OK,
     ActiveConnectivityMonitor,
 )
-from tests.fake_socks5 import (
-    BAD_ATYP_CONNECT_REPLY,
-    MALFORMED_GREETING_REPLY,
-    FakeSocks5Server,
-)
+from tests.fake_socks5 import BAD_ATYP_CONNECT_REPLY, MALFORMED_GREETING_REPLY, FakeSocks5Server
 
 
 def _closed_port() -> int:

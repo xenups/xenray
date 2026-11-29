@@ -6,10 +6,7 @@ from unittest.mock import MagicMock, patch
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.platform.windows.network import _is_virtual_adapter
 from src.services.core_engines.config_patcher import ConfigPatcher
-from src.services.monitoring.active_connectivity_monitor import (
-    PROBE_NO_RESPONSE,
-    ActiveConnectivityMonitor,
-)
+from src.services.monitoring.active_connectivity_monitor import PROBE_NO_RESPONSE, ActiveConnectivityMonitor
 from src.services.monitoring.auto_reconnect_service import AutoReconnectService
 from src.services.monitoring.passive_log_monitor import PassiveLogMonitor
 

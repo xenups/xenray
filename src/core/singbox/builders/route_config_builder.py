@@ -6,12 +6,7 @@ import os
 import sys
 from typing import List, Optional
 
-from src.core.constants import (
-    BASE_BYPASS_PROCESSES,
-    TUN_GATEWAY_IPV4,
-    TUN_GATEWAY_IPV6,
-    XRAY_EXECUTABLE,
-)
+from src.core.constants import BASE_BYPASS_PROCESSES, TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, XRAY_EXECUTABLE
 from src.core.logger import logger
 from src.utils.network_utils import NetworkUtils
 from src.utils.platform_utils import PlatformUtils
