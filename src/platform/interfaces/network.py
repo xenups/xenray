@@ -209,3 +209,31 @@ def effective_metric(row: dict) -> int:
         return explicit
     value = row.get("metric")
     return value if isinstance(value, int) else 0
+
+
+def effective_route(routes: list, destination: str) -> Optional[dict]:
+    """The route the OS would use for *destination*, or None when unknown.
+
+    Longest prefix wins, then the lowest effective metric, then interface index.
+    Presence of an address is not the same as a working path: with the LAN
+    bypass installed, a broad 172.16.0.0/12 route also covers a 172.19.0.0/30
+    TUN subnet, and only the prefix length tells them apart.
+    """
+    address = parse_address(destination)
+    if address is None:
+        return None
+    matches = []
+    for row in routes:
+        if row.get("family") != address.version:
+            continue
+        try:
+            network = ip_network(str(row.get("destination")), strict=False)
+        except ValueError:
+            continue
+        if address in network:
+            matches.append((network.prefixlen, row))
+    if not matches:
+        return None
+    longest = max(prefixlen for prefixlen, _ in matches)
+    best = [row for prefixlen, row in matches if prefixlen == longest]
+    return min(best, key=lambda row: (effective_metric(row), row.get("ifindex") or 0, row.get("interface") or ""))

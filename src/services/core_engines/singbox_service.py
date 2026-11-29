@@ -25,6 +25,7 @@ from src.core.event_bus import EVENT_CORE_PROCESS_STOPPED, event_bus
 from src.core.logger import logger
 from src.core.tun_network_plan import TunNetworkPlan, detect_plan_from_host
 from src.platform.factory import get_network_adapter, get_process_adapter, get_system_settings_adapter
+from src.platform.interfaces.network import effective_route
 from src.services.connection.route_manager_service import RouteManagerService
 from src.services.core_engines.singbox_process_manager import SingboxProcessManager
 from src.utils.connection_trace import Trace
@@ -280,7 +281,7 @@ class SingboxService:
                     f"[SingboxService] TUN interface '{target_name}' is ready "
                     f"({', '.join(expected_ips)}) (attempt {attempt})"
                 )
-                return True
+                return self._verify_tun_owns_its_subnet(adapter, target_name, expected_ips)
 
             time.sleep(poll_interval)
 
@@ -290,6 +291,34 @@ class SingboxService:
             f"({timeout:.1f}s) — missing {', '.join(missing) or 'adapter'}"
         )
         return False
+
+    def _verify_tun_owns_its_subnet(self, adapter, tun_name: str, expected_ips: List[str]) -> bool:
+        """Check the OS routes the TUN's own address through the TUN.
+
+        An address on an adapter does not mean traffic uses it: ``allow_lan``
+        installs broad bypass routes (``172.16.0.0/12``) that also cover the
+        allocated TUN subnet, and the OS picks the longest prefix. Only a
+        positive wrong answer fails here — an unreadable route table is not
+        evidence against the adapter, and failing closed on it would break
+        hosts where discovery is merely unavailable.
+        """
+        routes = adapter.get_route_table()
+        if not routes:
+            logger.debug("[SingboxService] route table unavailable — TUN path not cross-checked")
+            return True
+        for ip in expected_ips:
+            route = effective_route(routes, ip.split("/")[0])
+            if route is None:
+                continue
+            interface = (route.get("interface") or "").lower()
+            if interface and interface != tun_name.lower():
+                logger.error(
+                    f"[SingboxService] {ip.split('/')[0]} routes via '{route.get('interface')}' "
+                    f"({route.get('destination')}) instead of the TUN '{tun_name}' — the setup "
+                    f"route would take effect over the tunnel"
+                )
+                return False
+        return True
 
     def _wait_for_xray_ready(self, port: int) -> bool:
         logger.info(f"[SingboxService] Waiting for Xray SOCKS5 engine on port {port}...")
