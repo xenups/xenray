@@ -1,15 +1,13 @@
 import ipaddress
-import os
-import shutil
 import socket
-import subprocess
 from enum import Enum
 from typing import List, Optional, Union
 
 from src.core.constants import DNS_IP_GOOGLE
 from src.core.logger import logger
-from src.platform.factory import get_network_adapter, get_process_adapter
+from src.platform.factory import get_network_adapter
 from src.platform.interfaces.network import effective_metric
+from src.utils.proxy_probe import DEFAULT_TARGETS, check_proxy
 
 
 class Ipv6State(str, Enum):
@@ -204,75 +202,24 @@ class NetworkUtils:
         Args:
             port: SOCKS5 proxy port
             target_url: Optional URL to test. If None, uses robust HTTPS/HTTP fallbacks.
-            timeout: Max seconds per request (default 2.5)
-            retries: Number of fallback endpoints to try (default 2)
+            timeout: Max seconds per request (default 5.0, floored at 2)
+            retries: Number of endpoints tried. Every endpoint is independent,
+                so one failure does not convict the tunnel; ``1`` with an
+                explicit ``target_url`` means "just this one".
 
         Returns:
             True if connectivity is confirmed through the proxy, False otherwise
         """
-        curl_path = shutil.which("curl")
-        if not curl_path:
-            # Fail-CLOSED: without curl the heavy probe cannot verify
-            # end-to-end routing through the proxy, so report the probe as
-            # FAILED rather than pretending connectivity is fine. A missing
-            # curl must never mask real connectivity loss.
-            logger.warning("curl not found — proxy connectivity check FAILED (fail-closed)")
-            return False
+        targets = list(DEFAULT_TARGETS)
+        if target_url and target_url not in targets:
+            targets.insert(0, target_url)
+        if target_url and retries == 1:
+            targets = [target_url]  # caller asked for this one endpoint only
 
-        default_targets = [
-            "https://cp.cloudflare.com/generate_204",
-            "https://www.gstatic.com/generate_204",
-            "http://www.gstatic.com/generate_204",
-        ]
-
-        if target_url and target_url not in default_targets:
-            targets = [target_url] + default_targets
-        else:
-            targets = default_targets
-
-        connect_timeout = str(max(timeout, 2))
-
-        for url in targets[:retries]:
-            cmd = [
-                curl_path,
-                "-x",
-                f"socks5h://127.0.0.1:{port}",
-                url,
-                "--connect-timeout",
-                connect_timeout,
-                "--max-time",
-                connect_timeout,
-                "-s",
-                "-o",
-                os.devnull,
-                "-w",
-                "%{http_code}",
-            ]
-
-            try:
-                startupinfo = get_process_adapter().get_startupinfo()
-
-                result = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    creationflags=get_process_adapter().get_subprocess_flags(),
-                    startupinfo=startupinfo,
-                    check=False,
-                )
-
-                if result.returncode == 0:
-                    code = result.stdout.strip()
-                    logger.info(f"Proxy check to {url} returned: {code}")
-                    if code.isdigit() and int(code) > 0:
-                        return True
-                else:
-                    logger.debug(f"Proxy check to {url} failed: {result.stderr}")
-
-            except Exception as e:
-                logger.debug(f"Proxy check error to {url}: {e}")
-
-        return False
+        result = check_proxy(port, targets, timeout=max(timeout, 2.0))
+        if not result.ok:
+            logger.warning(f"Proxy connectivity through 127.0.0.1:{port} FAILED: {result.line()}")
+        return result.ok
 
     @staticmethod
     def detect_optimal_mtu(host=DNS_IP_GOOGLE, min_mtu=1280, max_mtu=1480, timeout=2, mtu_mode="auto") -> int:
