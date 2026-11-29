@@ -38,6 +38,10 @@ class INetworkAdapter(ABC):
         """Check if a network interface is created, up, and bound to the expected IP."""
         return False
 
+    def get_interface_addresses(self, interface_name: str) -> list[str]:
+        """Every address bound to *interface_name*, for readiness diagnostics."""
+        return []
+
     def get_route_table(self) -> list[dict]:
         """Rows of ``{"family", "destination", "interface", "ifindex", "gateway", "metric"}``.
 

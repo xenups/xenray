@@ -13,6 +13,7 @@ Design rules:
 
 from __future__ import annotations
 
+import os
 from typing import Dict, List, Optional, Union
 
 from src.core.constants import TUN_GATEWAY_IPV6
@@ -143,7 +144,8 @@ class SingboxConfigBuilder:
             plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
 
         cfg: dict = {
-            "log": {"level": "warn", "timestamp": True},
+            # XENRAY_SINGBOX_LOG=info/debug for a diagnosis run; warn in production.
+            "log": {"level": os.environ.get("XENRAY_SINGBOX_LOG", "warn"), "timestamp": True},
             "dns": self.dns_builder.build(local_dns_server=local_dns_server),
             "inbounds": self.route_builder.build_inbounds(
                 mtu=mtu,

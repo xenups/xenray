@@ -26,6 +26,7 @@ from loguru import logger
 from src.platform.constants import CMD_IPCONFIG, CMD_POWERSHELL, CMD_ROUTE
 from src.platform.factory import get_process_adapter
 from src.platform.interfaces import INetworkAdapter
+from src.utils.ip_classification import parse_address
 
 # Windows IP Helper API constants (GetAdaptersAddresses)
 GAA_FLAG_INCLUDE_PREFIX = 0x10
@@ -379,7 +380,6 @@ def is_own_tun_address(ip: str) -> bool:
     try:
         import psutil
 
-        from src.utils.ip_classification import parse_address
         from src.utils.platform_utils import PlatformUtils
 
         tun_name = PlatformUtils.get_tun_interface_name().lower()
@@ -431,6 +431,11 @@ def _get_subnet(ip: str) -> str:
         return f"{ip}/32"
     parts = ip.split(".")
     return f"{parts[0]}.{parts[1]}.{parts[2]}.0/24"
+
+
+# NetIPAddressAddressState: ConvertTo-Json emits the number, not the name.
+_IPV6_PREFERRED = 4
+_IPV6_USABLE_STATES = (4, "Preferred")
 
 
 class WindowsNetworkAdapter(INetworkAdapter):
@@ -708,9 +713,17 @@ class WindowsNetworkAdapter(INetworkAdapter):
                 return False
 
             if expected_ip:
-                clean_ip = expected_ip.split("/")[0] if "/" in expected_ip else expected_ip
-                iface_ips = [a.address for a in addrs[found_iface] if getattr(a, "family", None) == socket.AF_INET]
-                if clean_ip not in iface_ips:
+                expected = parse_address(expected_ip.split("/")[0])
+                if expected is None:
+                    return False
+                # Family-agnostic and normalised. psutil reports IPv4 as AF_INET
+                # and IPv6 as AF_INET6 with a %scope suffix, so filtering on
+                # AF_INET and comparing raw strings meant an expected ULA could
+                # never match: IPv4 became ready, IPv6 never did.
+                observed = [parse_address(a.address.split("%")[0]) for a in addrs[found_iface]]
+                if not any(value == expected for value in observed if value is not None):
+                    return False
+                if expected.version == 6 and not self.is_ipv6_address_usable(found_iface, expected):
                     return False
 
             if_stat = stats.get(found_iface)
@@ -721,6 +734,55 @@ class WindowsNetworkAdapter(INetworkAdapter):
         except Exception as e:
             logger.debug(f"[WindowsNetworkAdapter] Error checking interface readiness: {e}")
             return False
+
+    def get_interface_addresses(self, interface_name: str) -> list[str]:
+        """Every address bound to the TUN adapter — readiness diagnostics only."""
+        import psutil
+
+        target = interface_name.lower()
+        try:
+            for name, addrs in psutil.net_if_addrs().items():
+                low = name.lower()
+                if low == target or "singtun" in low or "xenray-tun" in low:
+                    return [a.address for a in addrs]
+        except Exception as e:
+            logger.debug(f"[WindowsNetworkAdapter] address enumeration failed: {e}")
+        return []
+
+    def is_ipv6_address_usable(self, interface_name: str, address) -> bool:
+        """False only when Windows says the address is not usable *yet*.
+
+        A fresh address stays ``Tentative`` until duplicate-address detection
+        finishes; presence alone would then report a tunnel that carries no
+        IPv6. An unreadable state is a pass — missing evidence is not evidence
+        against the adapter.
+        """
+        script = (
+            f"Get-NetIPAddress -InterfaceAlias '{interface_name}' -AddressFamily IPv6 "
+            "-ErrorAction Stop | Select-Object IPAddress,AddressState | ConvertTo-Json -Compress"
+        )
+        try:
+            out = subprocess.run(
+                [CMD_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                creationflags=get_process_adapter().get_subprocess_flags(),
+            )
+        except (OSError, subprocess.SubprocessError):
+            return True
+        if out.returncode != 0 or not (out.stdout or "").strip():
+            return True
+        try:
+            rows = json.loads(out.stdout)
+        except ValueError:
+            return True
+        for row in rows if isinstance(rows, list) else [rows]:
+            if parse_address(str(row.get("IPAddress", "")).split("%")[0]) == address:
+                # ConvertTo-Json serialises the enum as its number: 4 = Preferred,
+                # 1 = Tentative, 2 = Deprecated, 3 = Duplicate.
+                return row.get("AddressState", _IPV6_PREFERRED) in _IPV6_USABLE_STATES
+        return True
 
     def __init__(self):
         self._watcher: Optional[WindowsInterfaceWatcher] = None

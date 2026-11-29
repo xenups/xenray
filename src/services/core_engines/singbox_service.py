@@ -286,9 +286,11 @@ class SingboxService:
             time.sleep(poll_interval)
 
         missing = [ip for ip in expected_ips if not adapter.is_interface_ready(target_name, ip)]
+        observed = adapter.get_interface_addresses(target_name)
         logger.warning(
             f"[SingboxService] TUN interface '{target_name}' not ready after {attempt} attempts "
-            f"({timeout:.1f}s) — missing {', '.join(missing) or 'adapter'}"
+            f"({timeout:.1f}s) — missing {', '.join(missing) or 'adapter'}; "
+            f"adapter {'has ' + ', '.join(observed) if observed else 'is absent or carries no address'}"
         )
         return False
 
