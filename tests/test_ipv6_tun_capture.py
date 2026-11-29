@@ -18,7 +18,7 @@ import pytest
 from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, TUN_ROUTE_IPV4, TUN_ROUTE_IPV6
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.services.connection.tun_injector import TunInjector
-from src.utils.network_utils import NetworkUtils, _detect_host_ipv6
+from src.utils.network_utils import NetworkUtils, _detect_host_ipv6, _has_capturable_ipv6, _interface_can_carry_ipv6
 
 _REAL_SEAM = NetworkUtils.tunnel_ipv6_available  # captured before the autouse fixture patches it
 TUN_NAME = "xenray-tun"
@@ -29,8 +29,16 @@ def _addr(family, address):
     return Mock(family=family, address=address)
 
 
-def _detect(addrs_by_iface: dict) -> bool:
+def _stats(up: bool = True):
+    return Mock(isup=up)
+
+
+def _detect(addrs_by_iface: dict, stats_by_iface: dict | None = None) -> bool:
+    """Run the probe; interfaces default to "up" unless a stats entry says otherwise."""
+    stats = stats_by_iface if stats_by_iface is not None else {name: _stats() for name in addrs_by_iface}
     with patch("psutil.net_if_addrs", return_value=addrs_by_iface), patch(
+        "psutil.net_if_stats", return_value=stats
+    ), patch(
         "src.utils.platform_utils.PlatformUtils.get_tun_interface_name",
         return_value=TUN_NAME,
     ):
@@ -70,6 +78,60 @@ def test_our_own_tun_address_does_not_count_as_host_support():
 def test_probe_failure_degrades_to_ipv4_only():
     with patch("psutil.net_if_addrs", side_effect=OSError("no psutil")):
         assert _detect_host_ipv6() is False
+
+
+def test_down_interface_does_not_enable_capture():
+    """A disconnected adapter keeps its address but routes nothing."""
+    assert not _detect(
+        {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]},
+        {"Ethernet 3": _stats(up=False)},
+    )
+
+
+def test_interface_missing_from_stats_is_ineligible():
+    assert not _detect(
+        {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]},
+        {},
+    )
+
+
+def test_virtual_adapters_cannot_enable_capture():
+    """Stale hypervisor/VPN/tethering adapters advertise addresses they cannot route."""
+    for name in (
+        "vEthernet (WSL)",
+        "Hyper-V Virtual Ethernet Adapter",
+        "VMware Network Adapter VMnet8",
+        "Teredo Tunneling Pseudo-Interface",
+        "Local Area Connection* 12",
+        "Tailscale",
+        "docker0",
+    ):
+        assert not _detect({name: [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]}), name
+
+
+def test_real_interface_wins_when_a_virtual_one_is_also_present():
+    addrs = {
+        "vEthernet (WSL)": [_addr(socket.AF_INET6, "fd00::1")],
+        "Ethernet 3": [_addr(socket.AF_INET6, "fd12:3456:789a::5")],
+    }
+    assert _detect(addrs)
+
+
+def test_interface_eligibility_is_explicit():
+    assert _interface_can_carry_ipv6("Ethernet 3", _stats(), TUN_NAME)
+    assert not _interface_can_carry_ipv6(TUN_NAME, _stats(), TUN_NAME)
+    assert not _interface_can_carry_ipv6("Ethernet 3", _stats(up=False), TUN_NAME)
+    assert not _interface_can_carry_ipv6("Ethernet 3", None, TUN_NAME)
+    assert not _interface_can_carry_ipv6("vEthernet (WSL)", _stats(), TUN_NAME)
+
+
+def test_capturable_address_selection():
+    assert _has_capturable_ipv6([_addr(socket.AF_INET6, "fd12:3456:789a::1")])
+    assert _has_capturable_ipv6([_addr(socket.AF_INET6, "2a02:4540:24:5::1")])
+    assert not _has_capturable_ipv6([_addr(socket.AF_INET6, "fe80::1%12")])
+    assert not _has_capturable_ipv6([_addr(socket.AF_INET6, "::1")])
+    assert not _has_capturable_ipv6([_addr(socket.AF_INET, "192.168.70.106")])
+    assert not _has_capturable_ipv6([])
 
 
 def test_public_seam_delegates_to_the_probe(monkeypatch):

@@ -42,6 +42,10 @@ def test_startup_aborts_when_the_tun_adapter_never_appears(service):
         assert service.start(xray_socks_port=10805) is None
     cleanup.assert_called_once()
     service._proc.write_pid_file.assert_not_called()
+    # The core was spawned before the adapter could be verified: it must die.
+    # SingboxProcessManager.stop() is what kills it, clears PID state, removes
+    # the PID file and closes the log.
+    service._proc.stop.assert_called_once()
 
 
 def test_startup_succeeds_when_the_tun_adapter_is_ready(service):
@@ -59,6 +63,7 @@ def test_startup_succeeds_when_the_tun_adapter_is_ready(service):
         patch.object(service._route_manager, "cleanup_routes"),
     ):
         assert service.start(xray_socks_port=10805) == 4321
+    service._proc.stop.assert_not_called()
 
 
 def _manager() -> ConnectionManager:
@@ -93,3 +98,100 @@ def test_failed_connect_does_not_tear_down_twice():
 
     assert manager.connect("config.json", "vpn") is False
     manager._orchestrator.teardown_connection.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# IPv6 readiness
+# ---------------------------------------------------------------------------
+
+
+V4 = "10.0.0.1"
+V6 = "fc00::10:0:0:1"
+
+
+def _adapter_ready_for(*ready_ips):
+    adapter = MagicMock()
+    adapter.is_interface_ready.side_effect = lambda _name, ip: ip in ready_ips
+    return adapter
+
+
+def _tun_config(*addresses):
+    return {
+        "inbounds": [{"type": "tun", "tag": "tun-in", "address": list(addresses)}],
+        "outbounds": [],
+        "route": {},
+    }
+
+
+@pytest.mark.parametrize(
+    "addresses, ready, expected",
+    [
+        (["10.0.0.1/16"], [V4], True),  # IPv4-only host keeps working
+        (["10.0.0.1/16", "fc00::10:0:0:1/126"], [V4], False),  # IPv6 missing
+        (["10.0.0.1/16", "fc00::10:0:0:1/126"], [V4, V6], True),  # both families
+        (["10.0.0.1/16", "fc00::10:0:0:1/126"], [V6], False),  # IPv4 missing
+    ],
+)
+def test_tun_readiness_covers_every_configured_address(service, addresses, ready, expected):
+    adapter = _adapter_ready_for(*ready)
+    with (
+        patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value="SINGTUN"),
+    ):
+        assert (
+            service._wait_for_tun_ready([a.split("/")[0] for a in addresses], timeout=0.2, poll_interval=0.02)
+            is expected
+        )
+
+
+def test_tun_readiness_defaults_to_ipv4_when_no_config_is_given(service):
+    adapter = _adapter_ready_for(V4)
+    with (
+        patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value="SINGTUN"),
+    ):
+        assert service._wait_for_tun_ready(timeout=0.2, poll_interval=0.02) is True
+
+
+def test_startup_fails_and_kills_the_core_when_ipv6_never_appears(service):
+    """The config asked for IPv6; an IPv4-only adapter is not a ready tunnel."""
+    adapter = _adapter_ready_for(V4)
+    adapter.get_primary_interface.return_value = ("Wi-Fi", "192.168.1.10", "192.168.1.0/24", "192.168.1.1")
+    adapter.get_system_dns_servers.return_value = ["1.1.1.1"]
+    service._config_builder = MagicMock()
+    service._config_builder.build.return_value = _tun_config("10.0.0.1/16", "fc00::10:0:0:1/126")
+
+    with (
+        patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value="SINGTUN"),
+        patch("src.platform.windows.settings._suppress_smhr"),
+        patch.object(service, "_pre_launch_cleanup"),
+        patch.object(service, "_wait_for_xray_ready", return_value=True),
+        patch.object(service, "_write_config_and_start", return_value=True),
+        patch.object(service._route_manager, "setup_routes"),
+        patch.object(service._route_manager, "cleanup_routes") as cleanup,
+    ):
+        assert service.start(xray_socks_port=10805) is None
+    cleanup.assert_called_once()
+    service._proc.stop.assert_called_once()
+
+
+def test_startup_succeeds_when_both_families_are_present(service):
+    adapter = _adapter_ready_for(V4, V6)
+    adapter.get_primary_interface.return_value = ("Wi-Fi", "192.168.1.10", "192.168.1.0/24", "192.168.1.1")
+    adapter.get_system_dns_servers.return_value = ["1.1.1.1"]
+    service._config_builder = MagicMock()
+    service._config_builder.build.return_value = _tun_config("10.0.0.1/16", "fc00::10:0:0:1/126")
+
+    with (
+        patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value="SINGTUN"),
+        patch("src.platform.windows.settings._suppress_smhr"),
+        patch.object(service, "_pre_launch_cleanup"),
+        patch.object(service, "_wait_for_xray_ready", return_value=True),
+        patch.object(service, "_write_config_and_start", return_value=True),
+        patch.object(service._route_manager, "setup_routes"),
+        patch.object(service._route_manager, "cleanup_routes"),
+    ):
+        assert service.start(xray_socks_port=10805) == 4321
+    service._proc.stop.assert_not_called()

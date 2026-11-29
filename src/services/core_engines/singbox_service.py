@@ -175,28 +175,29 @@ class SingboxService:
             if trace:
                 trace.mark("SB_WRITE_AND_SPAWN_END")
             if not xray_ready or not spawn_ok:
-                self._route_manager.cleanup_routes()
-                get_system_settings_adapter().restore_smhr(self._smhr_was_enabled)
+                self._abort_startup("xray or sing-box did not start")
                 return None
 
             if trace:
                 trace.mark("SB_WAIT_TUN_START")
-            tun_ready = self._wait_for_tun_ready(timeout=5.0)
+            # The generated config is the authoritative decision about which
+            # families the tunnel captures; never re-derive it from host state.
+            expected_tun_ips = [
+                addr.split("/")[0]
+                for inbound in config.get("inbounds", [])
+                if inbound.get("type") == "tun"
+                for addr in inbound.get("address", [])
+            ]
+            tun_ready = self._wait_for_tun_ready(expected_tun_ips, timeout=5.0)
             if trace:
                 trace.mark("SB_WAIT_TUN_END")
             if not tun_ready:
                 # A live core with no TUN adapter captures nothing; reporting
                 # "Connected" here is the false-success the monitor cannot see.
-                logger.error("[SingboxService] TUN interface never came up — aborting startup")
-                self._proc.close_log()
-                self._route_manager.cleanup_routes()
-                get_system_settings_adapter().restore_smhr(self._smhr_was_enabled)
+                self._abort_startup("TUN interface never came up")
                 return None
             if not self._proc.is_running():
-                logger.error("[SingboxService] sing-box process died during startup")
-                self._proc.close_log()
-                self._route_manager.cleanup_routes()
-                get_system_settings_adapter().restore_smhr(self._smhr_was_enabled)
+                self._abort_startup("sing-box process died during startup")
                 return None
 
             pid = self._proc.pid
@@ -207,10 +208,24 @@ class SingboxService:
             return pid
         except Exception as e:
             logger.exception(f"[SingboxService] Failed to start: {e}")
-            self._proc.close_log()
+            self._abort_startup("unexpected error during startup")
+            return None
+
+    def _abort_startup(self, reason: str) -> None:
+        """Unwind a startup that will not be reported as connected.
+
+        The core is spawned before the TUN can be verified, so a failure past
+        that point has to kill it: nothing else holds the process, the adapter
+        or the log handle once ``start()`` returns None, and a surviving core
+        keeps capturing nothing while looking alive to every later check.
+        ``SingboxProcessManager.stop()`` also clears PID state and the PID file.
+        """
+        logger.error(f"[SingboxService] Startup aborted: {reason}")
+        with self._cleanup_lock:
+            self._proc.stop()
             self._route_manager.cleanup_routes()
             get_system_settings_adapter().restore_smhr(self._smhr_was_enabled)
-            return None
+            self._smhr_was_enabled = None
 
     def _pre_launch_cleanup(self) -> None:
         """Ensure orphaned sing-box instances are terminated before launching a new process."""
@@ -221,13 +236,24 @@ class SingboxService:
         except Exception as e:
             logger.warning(f"[SingboxService] Pre-launch cleanup warning: {e}")
 
-    def _wait_for_tun_ready(self, timeout: float = 2.0, poll_interval: float = 0.1) -> bool:
-        """Wait for the TUN interface to be created and become operational."""
+    def _wait_for_tun_ready(
+        self,
+        expected_ips: Optional[List[str]] = None,
+        timeout: float = 2.0,
+        poll_interval: float = 0.1,
+    ) -> bool:
+        """Wait until the TUN interface carries every address the config asked for.
+
+        Every family counts: an adapter with only IPv4 when the config also
+        asked for IPv6 is not a ready tunnel, it is one that silently drops IPv6
+        back onto the physical NIC.
+        """
         from src.core.constants import TUN_GATEWAY_IPV4
         from src.utils.platform_utils import PlatformUtils
 
         target_name = PlatformUtils.get_tun_interface_name()
-        expected_ip = TUN_GATEWAY_IPV4.split("/")[0] if "/" in TUN_GATEWAY_IPV4 else TUN_GATEWAY_IPV4
+        if not expected_ips:
+            expected_ips = [TUN_GATEWAY_IPV4.split("/")[0]]
         adapter = get_network_adapter()
 
         deadline = time.monotonic() + timeout
@@ -239,16 +265,19 @@ class SingboxService:
                 logger.error("[SingboxService] sing-box process terminated while waiting for TUN interface")
                 return False
 
-            if adapter.is_interface_ready(target_name, expected_ip):
+            if all(adapter.is_interface_ready(target_name, ip) for ip in expected_ips):
                 logger.info(
-                    f"[SingboxService] TUN interface '{target_name}' is ready ({expected_ip}) (attempt {attempt})"
+                    f"[SingboxService] TUN interface '{target_name}' is ready "
+                    f"({', '.join(expected_ips)}) (attempt {attempt})"
                 )
                 return True
 
             time.sleep(poll_interval)
 
+        missing = [ip for ip in expected_ips if not adapter.is_interface_ready(target_name, ip)]
         logger.warning(
-            f"[SingboxService] TUN interface '{target_name}' not ready after {attempt} attempts ({timeout:.1f}s)"
+            f"[SingboxService] TUN interface '{target_name}' not ready after {attempt} attempts "
+            f"({timeout:.1f}s) — missing {', '.join(missing) or 'adapter'}"
         )
         return False
 
