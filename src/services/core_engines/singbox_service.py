@@ -181,9 +181,17 @@ class SingboxService:
 
             if trace:
                 trace.mark("SB_WAIT_TUN_START")
-            self._wait_for_tun_ready()
+            tun_ready = self._wait_for_tun_ready(timeout=5.0)
             if trace:
                 trace.mark("SB_WAIT_TUN_END")
+            if not tun_ready:
+                # A live core with no TUN adapter captures nothing; reporting
+                # "Connected" here is the false-success the monitor cannot see.
+                logger.error("[SingboxService] TUN interface never came up — aborting startup")
+                self._proc.close_log()
+                self._route_manager.cleanup_routes()
+                get_system_settings_adapter().restore_smhr(self._smhr_was_enabled)
+                return None
             if not self._proc.is_running():
                 logger.error("[SingboxService] sing-box process died during startup")
                 self._proc.close_log()

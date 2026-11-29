@@ -477,6 +477,10 @@ class ConnectionManager:
             # Verify we're still in the same session (not cancelled)
             if self._session_id != current_session:
                 logger.warning("[ConnectionManager] Session changed during connect, aborting")
+                # disconnect() already saw no connection and skipped teardown, so
+                # whatever the aborted attempt started has to be unwound here.
+                if success and connection_info:
+                    self._orchestrator.teardown_connection(connection_info)
                 return False
 
             if success:
