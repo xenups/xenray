@@ -148,7 +148,12 @@ class TestConnectionOrchestratorEngineSwitch:
         mocks["xray_svc"].start.assert_called_once()
         mocks["singbox_svc"].start.assert_called_once()
         # Xray config is processed as a proxy (no native TUN injection)
-        mocks["xray_proc"].process_config.assert_called_once_with({"outbounds": []}, mode="proxy")
+        # The attempt's TUN plan travels with the config so no component re-reads
+        # a route table this attempt has already modified.
+        call = mocks["xray_proc"].process_config.call_args
+        assert call[0][0] == {"outbounds": []}
+        assert call[1]["mode"] == "proxy"
+        assert call[1]["tun_plan"].ipv4  # allocated once, before any route exists
 
     @patch("src.services.connection.connection_tester.ConnectionTester.test_connection_sync")
     @patch("builtins.open", new_callable=mock_open)

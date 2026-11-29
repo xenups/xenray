@@ -228,9 +228,7 @@ def test_each_connect_reallocates_from_current_host_state(service):
 
     with (
         patch("src.services.core_engines.singbox_service.get_network_adapter", return_value=adapter),
-        patch(
-            "src.core.config_builders.singbox_config_builder.detect_plan_from_host", side_effect=lambda **_: next(plans)
-        ),
+        patch("src.services.core_engines.singbox_service.detect_plan_from_host", side_effect=lambda **_: next(plans)),
         patch("src.platform.windows.settings._suppress_smhr"),
         patch.object(service, "_pre_launch_cleanup"),
         patch.object(service, "_wait_for_xray_ready", return_value=True),

@@ -84,6 +84,8 @@ def _active_tun_network_plan(monkeypatch):
     for module in (
         "src.core.config_builders.singbox_config_builder",
         "src.services.connection.tun_injector",
+        "src.services.core_engines.singbox_service",
+        "src.services.connection.connection_orchestrator",
     ):
         monkeypatch.setattr(f"{module}.detect_plan_from_host", lambda capture_ipv6=False: plan, raising=False)
     return plan

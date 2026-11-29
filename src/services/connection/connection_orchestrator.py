@@ -10,6 +10,7 @@ from loguru import logger
 
 from src.core.constants import CORE_SINGBOX, CORE_XRAY, MODE_PROXY, MODE_VPN, OUTPUT_CONFIG_PATH
 from src.core.i18n import t
+from src.core.tun_network_plan import TunNetworkPlan, detect_plan_from_host
 from src.services.connection.connection_tester import ConnectionTester
 from src.utils.connection_trace import Trace
 from src.utils.firewall_manager import FirewallManager
@@ -126,7 +127,18 @@ class ConnectionOrchestrator:
 
         try:
             process_mode = MODE_PROXY if use_singbox else mode
-            processed_config, socks_port = self._prepare_configuration(config, process_mode, step_callback)
+
+            # The TUN networks are decided once per attempt, from the host state
+            # as it is BEFORE this attempt installs any bypass route. Every
+            # component downstream (Xray injector, sing-box builder, readiness
+            # probe) receives this same frozen plan instead of re-reading a
+            # route table it has already modified.
+            tun_plan = None
+            if mode == MODE_VPN:
+                tun_plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
+                logger.info(f"[ConnectionOrchestrator] TUN plan for this attempt: {tun_plan}")
+
+            processed_config, socks_port = self._prepare_configuration(config, process_mode, step_callback, tun_plan)
             if not processed_config:
                 return self.ATTEMPT_SKIPPED, None
 
@@ -148,7 +160,9 @@ class ConnectionOrchestrator:
             if use_singbox:
                 if trace:
                     trace.mark("SINGBOX_START")
-                singbox_pid = self._start_singbox(processed_config, socks_port, step_callback, trace=trace)
+                singbox_pid = self._start_singbox(
+                    processed_config, socks_port, step_callback, trace=trace, tun_plan=tun_plan
+                )
                 if trace:
                     trace.mark("SINGBOX_STARTED")
                 if not singbox_pid:
@@ -368,11 +382,13 @@ class ConnectionOrchestrator:
 
         return config
 
-    def _prepare_configuration(self, config: dict, mode: str, step_callback) -> tuple[Optional[dict], Optional[int]]:
+    def _prepare_configuration(
+        self, config: dict, mode: str, step_callback, tun_plan: Optional[TunNetworkPlan] = None
+    ) -> tuple[Optional[dict], Optional[int]]:
         if step_callback:
             step_callback(t("connection.processing_config"))
 
-        processed_config = self._xray_processor.process_config(config, mode=mode)
+        processed_config = self._xray_processor.process_config(config, mode=mode, tun_plan=tun_plan)
         socks_port = self._xray_processor.get_socks_port(processed_config)
 
         if not self._xray_processor.save_config(processed_config, OUTPUT_CONFIG_PATH):
@@ -400,6 +416,7 @@ class ConnectionOrchestrator:
         socks_port: int,
         step_callback,
         trace: Trace = None,
+        tun_plan: Optional[TunNetworkPlan] = None,
     ) -> Optional[int]:
         if step_callback:
             step_callback(t("connection.initializing_vpn"))
@@ -424,6 +441,7 @@ class ConnectionOrchestrator:
             allow_lan=allow_lan,
             routing_toggles=routing_toggles,
             trace=trace,
+            tun_plan=tun_plan,
         )
 
         if not singbox_pid:

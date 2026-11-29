@@ -23,10 +23,12 @@ from src.core.config_builders.singbox_config_builder import SingboxConfigBuilder
 from src.core.constants import SINGBOX_CONFIG_PATH, SINGBOX_EXECUTABLE, SINGBOX_LOG_FILE
 from src.core.event_bus import EVENT_CORE_PROCESS_STOPPED, event_bus
 from src.core.logger import logger
+from src.core.tun_network_plan import TunNetworkPlan, detect_plan_from_host
 from src.platform.factory import get_network_adapter, get_process_adapter, get_system_settings_adapter
 from src.services.connection.route_manager_service import RouteManagerService
 from src.services.core_engines.singbox_process_manager import SingboxProcessManager
 from src.utils.connection_trace import Trace
+from src.utils.network_utils import NetworkUtils
 
 XRAY_READY_RETRY_COUNT = 20
 XRAY_READY_RETRY_DELAY = 0.5
@@ -121,10 +123,17 @@ class SingboxService:
         allow_lan: bool = False,
         routing_toggles: dict = None,
         trace: Trace = None,
+        tun_plan: Optional[TunNetworkPlan] = None,
     ) -> Optional[int]:
         try:
             adapter = get_network_adapter()
             iface_name, _, _, gateway = adapter.get_primary_interface()
+
+            # Allocate BEFORE setup_routes(): the LAN bypass routes installed
+            # below (172.16.0.0/12 and friends) would otherwise look like
+            # pre-existing host collisions and reject every free candidate.
+            if tun_plan is None:
+                tun_plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
             self._route_manager.setup_routes(proxy_server_ip, gateway, allow_lan=allow_lan)
             self._smhr_was_enabled = get_system_settings_adapter().suppress_smhr()
 
@@ -158,6 +167,7 @@ class SingboxService:
                 local_dns_server=local_dns,
                 sni_connect_ip=sni_connect_ip,
                 toggles=routing_toggles,
+                plan=tun_plan,
             )
             if trace:
                 trace.mark("SB_CONFIG_BUILD_END")

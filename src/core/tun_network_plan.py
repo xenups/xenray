@@ -122,7 +122,7 @@ def detect_plan_from_host(capture_ipv6: bool) -> TunNetworkPlan:
     """
     from src.platform.factory import get_network_adapter
 
-    occupied = interface_network_prefixes()
+    occupied = list(interface_network_prefixes())
     try:
         # A default route covers every candidate and is not a collision: the
         # more specific TUN route wins. Only concrete prefixes conflict.

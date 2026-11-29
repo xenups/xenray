@@ -118,13 +118,15 @@ class XrayConfigProcessor:
     # Public API — preserved from previous interface
     # ------------------------------------------------------------------
 
-    def process_config(self, config: dict, mode: str = MODE_PROXY) -> dict:
+    def process_config(self, config: dict, mode: str = MODE_PROXY, tun_plan=None) -> dict:
         """
         Process config for Xray usage.
 
         Args:
             config: Raw configuration
             mode: "proxy" or "vpn" — when "vpn", a native TUN inbound is injected
+            tun_plan: TUN networks allocated once for this connection attempt;
+                without one the injector reads host state itself
 
         Returns:
             Processed configuration
@@ -181,6 +183,7 @@ class XrayConfigProcessor:
                 routing_country=routing_country,
                 routing_rules=routing_rules,
                 proxy_server_ips=proxy_server_ips,
+                plan=tun_plan,
             )
         else:
             # Proxy mode: inject routing rules directly into Xray routing table

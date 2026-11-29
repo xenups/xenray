@@ -21,7 +21,7 @@ from src.core.singbox.builders.country_rules_injector import CountryRulesInjecto
 from src.core.singbox.builders.dns_config_builder import DnsConfigBuilder
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.core.singbox.builders.user_rules_injector import UserRulesInjector
-from src.core.tun_network_plan import detect_plan_from_host
+from src.core.tun_network_plan import TunNetworkPlan, detect_plan_from_host
 from src.utils.network_utils import NetworkUtils
 
 
@@ -103,6 +103,7 @@ class SingboxConfigBuilder:
         bypass_process_names: Optional[List[str]] = None,
         sni_connect_ip: Optional[str] = None,
         toggles: Optional[Dict] = None,
+        plan: Optional[TunNetworkPlan] = None,
     ) -> dict:
         """Generate the full sing-box JSON configuration dict.
 
@@ -122,6 +123,10 @@ class SingboxConfigBuilder:
             sni_connect_ip: Injected SNI spoof target IP/domain to bypass.
             toggles: Routing quick-toggles ``{"block_udp_443": bool,
                 "block_ads": bool}`` from the routing page.
+            plan: TUN networks allocated once for this connection attempt. The
+                builder is pure when it receives one; without it, the host is
+                read here (standalone callers and tests only — the service
+                always allocates before mutating any route).
 
         Returns:
             Complete sing-box configuration as a Python dict ready to be
@@ -131,9 +136,11 @@ class SingboxConfigBuilder:
         proxy_ips = self.filter_real_ips(proxy_list)
         proxy_domains = self.filter_domains(proxy_list)
 
-        # One allocation per build: the TUN addresses and the captured families
-        # come from the same decision, so they can never disagree.
-        plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
+        # One allocation per connection: the TUN addresses and the captured
+        # families come from the same decision, so they can never disagree.
+        if plan is None:
+            logger.debug("[SingboxConfigBuilder] no plan supplied — reading host route state")
+            plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
 
         cfg: dict = {
             "log": {"level": "warn", "timestamp": True},

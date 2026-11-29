@@ -23,7 +23,7 @@ from src.core.constants import (
     TUN_ROUTE_IPV6,
     XRAY_COUNTRY_GEOIP,
 )
-from src.core.tun_network_plan import detect_plan_from_host
+from src.core.tun_network_plan import TunNetworkPlan, detect_plan_from_host
 from src.services.connection.dns_configurator import DnsConfigurator
 from src.utils.network_utils import NetworkUtils
 
@@ -53,6 +53,7 @@ class TunInjector:
         routing_country: str = "",
         routing_rules: Optional[dict] = None,
         proxy_server_ips: Optional[list] = None,
+        plan: Optional[TunNetworkPlan] = None,
     ):
         """Inject TUN inbound and routing rules into config."""
         if routing_rules is None:
@@ -63,7 +64,9 @@ class TunInjector:
         # An IPv6 address without a ::/0 capture leaves IPv6 untunnelled, and a
         # ::/0 without an address is not a working v6 path, so both move together
         # — deliberately, from one plan, never from two independent flags.
-        plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
+        if plan is None:
+            logger.debug("[TunInjector] no plan supplied — reading host route state")
+            plan = detect_plan_from_host(capture_ipv6=NetworkUtils.tunnel_ipv6_available())
         tun_settings = {
             "name": "xenray-tun",
             "mtu": mtu,
