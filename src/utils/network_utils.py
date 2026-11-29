@@ -3,15 +3,29 @@ import os
 import shutil
 import socket
 import subprocess
-from typing import List, Union
+from enum import Enum
+from typing import List, Optional, Union
 
 from src.core.constants import DNS_IP_GOOGLE
 from src.core.logger import logger
 from src.platform.factory import get_network_adapter, get_process_adapter
+from src.platform.interfaces.network import effective_metric
 
 
-def _interface_addresses(interface_name: str) -> list:
-    """IPv6 addresses bound to one interface (empty when the name is unknown)."""
+class Ipv6State(str, Enum):
+    """Whether the host has IPv6 worth capturing — and whether that is even known.
+
+    Conflating "no IPv6" with "could not read the route table" turns a broken
+    discovery into a silent decision to leave IPv6 untunnelled.
+    """
+
+    AVAILABLE = "available"
+    UNAVAILABLE = "unavailable"
+    UNKNOWN = "unknown"
+
+
+def _interface_addresses(interface_name: str) -> Optional[list]:
+    """IPv6 addresses bound to one interface, or None when the lookup failed."""
     try:
         import psutil
 
@@ -22,37 +36,63 @@ def _interface_addresses(interface_name: str) -> list:
         ]
     except Exception as e:
         logger.debug(f"[NetworkUtils] address scan for {interface_name} failed: {e}")
-        return []
+        return None
 
 
-def _detect_host_ipv6() -> bool:
-    """True when the host actually routes IPv6 out of a usable interface.
+def _detect_host_ipv6_state() -> Ipv6State:
+    """Decide IPv6 capture from the route table and the egress interface's address.
 
     Evidence is the ``::/0`` route, not an adapter name or an address prefix: a
     host whose only IPv6 is link-local has no default route, a virtual adapter
     with a real default route is a legitimate upstream, and our own TUN — which
-    installs ``::/0`` while connected — must never be mistaken for it. The
-    egress interface additionally has to carry a globally routable or ULA
-    address, because a default route without a source address captures nothing.
+    installs ``::/0`` while connected — must never be mistaken for it. The egress
+    interface additionally has to carry a globally routable or ULA address,
+    because a default route without a source address captures nothing.
+
+    A route table that was read successfully and has no ``::/0`` is a definite
+    negative. A table that could not be read, or an interface whose addresses
+    could not be listed, is :attr:`Ipv6State.UNKNOWN`.
     """
-    from src.platform.factory import get_network_adapter
     from src.utils.ip_classification import is_host_capable_ipv6
     from src.utils.platform_utils import PlatformUtils
 
     try:
-        route = get_network_adapter().get_ipv6_default_route()
+        route_table = get_network_adapter().get_route_table()
     except Exception as e:
         logger.debug(f"[NetworkUtils] IPv6 route probe failed: {e}")
-        return False
-    if not route:
-        return False
-    interface = route.get("interface")
+        return Ipv6State.UNKNOWN
+    if not route_table:
+        return Ipv6State.UNKNOWN
+
+    defaults = [row for row in route_table if row.get("family") == 6 and row.get("destination") == "::/0"]
+    if not defaults:
+        return Ipv6State.UNAVAILABLE
+    best = min(defaults, key=effective_metric)
+    interface = best.get("interface")
+    if (interface or "").lower() == PlatformUtils.get_tun_interface_name().lower():
+        # The preferred ::/0 is our own TUN: this host has no IPv6 upstream.
+        logger.debug("[NetworkUtils] only IPv6 default route is the XenRay TUN")
+        return Ipv6State.UNAVAILABLE
     if not interface:
-        return False
-    tun_name = PlatformUtils.get_tun_interface_name()
-    if interface.lower() == tun_name.lower():
-        return False
-    return any(is_host_capable_ipv6(address) for address in _interface_addresses(interface))
+        return Ipv6State.UNKNOWN
+    addresses = _interface_addresses(interface)
+    if addresses is None:
+        return Ipv6State.UNKNOWN
+    return Ipv6State.AVAILABLE if any(is_host_capable_ipv6(a) for a in addresses) else Ipv6State.UNAVAILABLE
+
+
+def _detect_host_ipv6() -> bool:
+    """Conservative boolean view: capture IPv6 unless the host is *known* to lack it.
+
+    UNKNOWN means protection could not be proven either way; leaving IPv6 outside
+    the tunnel is the failure this whole change exists to prevent, so an unknown
+    state errs towards capturing (an unused ULA costs nothing, a leak costs the
+    user's real address).
+    """
+    state = _detect_host_ipv6_state()
+    if state is Ipv6State.UNKNOWN:
+        logger.warning("[NetworkUtils] IPv6 state UNKNOWN — capturing conservatively")
+    return state is not Ipv6State.UNAVAILABLE
 
 
 class NetworkUtils:
@@ -108,8 +148,13 @@ class NetworkUtils:
             return False
 
     @staticmethod
+    def tunnel_ipv6_state() -> Ipv6State:
+        """AVAILABLE / UNAVAILABLE / UNKNOWN — the explicit host IPv6 decision."""
+        return _detect_host_ipv6_state()
+
+    @staticmethod
     def tunnel_ipv6_available() -> bool:
-        """True when the host has IPv6 the tunnel must capture."""
+        """True when the host has IPv6 the tunnel must capture (UNKNOWN errs to True)."""
         return _detect_host_ipv6()
 
     @staticmethod

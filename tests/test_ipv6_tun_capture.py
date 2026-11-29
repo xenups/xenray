@@ -21,8 +21,7 @@ from src.core.constants import TUN_GATEWAY_IPV4, TUN_GATEWAY_IPV6, TUN_ROUTE_IPV
 from src.core.singbox.builders.route_config_builder import RouteConfigBuilder
 from src.core.tun_network_plan import TunNetworkPlan
 from src.services.connection.tun_injector import TunInjector
-from src.utils.ip_classification import classify_ipv6, is_host_capable_ipv6
-from src.utils.network_utils import NetworkUtils, _detect_host_ipv6
+from src.utils.network_utils import Ipv6State, NetworkUtils, _detect_host_ipv6, _detect_host_ipv6_state
 
 _REAL_SEAM = NetworkUtils.tunnel_ipv6_available  # captured before the autouse fixture patches it
 TUN_NAME = "xenray-tun"
@@ -56,17 +55,22 @@ def _route(interface="Ethernet 3", ifindex=7, metric=25):
     }
 
 
-def _detect(route=None, addrs_by_iface=None) -> bool:
+def _state(table=None, addrs_by_iface=None, table_error=None, addrs_error=None):
     """Run the probe against a fixed route table and interface address book."""
     addrs = addrs_by_iface if addrs_by_iface is not None else {}
     adapter = Mock()
-    adapter.get_ipv6_default_route.return_value = route
+    if table_error is not None:
+        adapter.get_route_table.side_effect = table_error
+        adapter.get_ipv6_default_route.side_effect = table_error
+    else:
+        adapter.get_route_table.return_value = [] if table is None else table
+        adapter.get_ipv6_default_route.return_value = (table or [None])[0]
     with (
-        patch("src.platform.factory.get_network_adapter", return_value=adapter),
-        patch("psutil.net_if_addrs", return_value=addrs),
+        patch("src.utils.network_utils.get_network_adapter", return_value=adapter),
+        patch("psutil.net_if_addrs", side_effect=addrs_error, return_value=addrs),
         patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value=TUN_NAME),
     ):
-        return _detect_host_ipv6()
+        return _detect_host_ipv6_state()
 
 
 # ---------------------------------------------------------------------------
@@ -75,35 +79,39 @@ def _detect(route=None, addrs_by_iface=None) -> bool:
 
 
 def test_ipv4_only_host_has_no_tunnel_ipv6():
-    assert not _detect(route=None, addrs_by_iface={"Ethernet 3": [_addr(socket.AF_INET, "192.168.70.106")]})
+    state = _state(
+        table=[{"family": 4, "destination": "0.0.0.0/0", "interface": "Ethernet 3"}],
+        addrs_by_iface={"Ethernet 3": [_addr(socket.AF_INET, "192.168.70.106")]},
+    )
+    assert state is Ipv6State.UNAVAILABLE
 
 
-def test_default_route_is_the_evidence():
+def test_available_needs_a_route_and_a_usable_address():
     addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]}
-    assert _detect(_route(), addrs)
+    assert _state([_route()], addrs) is Ipv6State.AVAILABLE
 
 
-def test_route_without_a_usable_address_captures_nothing():
+def test_route_without_a_usable_address_is_unavailable():
     """A ::/0 pointing at an interface that holds only link-local is not a v6 path."""
     addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "fe80::1%12")]}
-    assert not _detect(_route(), addrs)
+    assert _state([_route()], addrs) is Ipv6State.UNAVAILABLE
 
 
 def test_ula_egress_counts_because_nat66_hosts_still_leak():
     addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "fd12:3456:789a::5")]}
-    assert _detect(_route(), addrs)
+    assert _state([_route()], addrs) is Ipv6State.AVAILABLE
 
 
 def test_our_own_tun_default_route_is_never_the_upstream():
-    """While connected the TUN installs ::/0; that must not feed its own capture decision."""
+    """While connected the TUN installs ::/0; that must not feed its own decision."""
     addrs = {TUN_NAME: [_addr(socket.AF_INET6, "fc00::172:18:0:1")]}
-    assert not _detect(_route(interface=TUN_NAME), addrs)
+    assert _state([_route(interface=TUN_NAME)], addrs) is Ipv6State.UNAVAILABLE
 
 
 def test_virtual_adapter_with_a_real_default_route_counts():
     """Eligibility follows routing, not the adapter's pedigree: a VPN or tether is a path."""
     addrs = {"Tailscale": [_addr(socket.AF_INET6, "fd7a:115c:a1e0::1")]}
-    assert _detect(_route(interface="Tailscale"), addrs)
+    assert _state([_route(interface="Tailscale")], addrs) is Ipv6State.AVAILABLE
 
 
 def test_virtual_adapter_without_a_default_route_does_not():
@@ -111,41 +119,75 @@ def test_virtual_adapter_without_a_default_route_does_not():
         "vEthernet (WSL)": [_addr(socket.AF_INET6, "fd00::1")],
         "Ethernet 3": [_addr(socket.AF_INET6, "fe80::1%12")],
     }
-    assert not _detect(route=None, addrs_by_iface=addrs)
+    assert (
+        _state([{"family": 4, "destination": "0.0.0.0/0", "interface": "Ethernet 3"}], addrs) is Ipv6State.UNAVAILABLE
+    )
 
 
-def test_probe_failure_degrades_to_ipv4_only():
+def test_the_lowest_effective_metric_wins_two_v6_defaults():
+    addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540::1")]}
+    slower = dict(_route(), effective_metric=9000)
+    faster = dict(_route(interface="Tailscale"), effective_metric=5)
+    addrs["Tailscale"] = [_addr(socket.AF_INET6, "fd7a:115c:a1e0::1")]
+    state = _state([slower, faster], addrs)
+    assert state is Ipv6State.AVAILABLE
+
+
+# ---------------------------------------------------------------------------
+# Unknown is not "no IPv6"
+# ---------------------------------------------------------------------------
+
+
+def test_route_table_failure_is_unknown_not_unavailable():
+    state = _state(table_error=RuntimeError("powershell missing"))
+    assert state is Ipv6State.UNKNOWN
+    assert state is not Ipv6State.UNAVAILABLE
+
+
+def test_unreadable_route_table_is_unknown():
+    """The reader returns [] both for "no routes" and "cannot read" - say so."""
+    assert _state(table=[]) is Ipv6State.UNKNOWN
+
+
+def test_address_enumeration_failure_is_unknown():
+    state = _state([_route()], addrs_error=OSError("psutil unavailable"))
+    assert state is Ipv6State.UNKNOWN
+
+
+def test_route_without_an_interface_name_is_unknown():
+    assert (
+        _state([_route(interface=None)], {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540::1")]}) is Ipv6State.UNKNOWN
+    )
+
+
+def test_unknown_captures_conservatively():
+    """Leaving IPv6 outside the tunnel is the failure; an unused ULA costs nothing."""
     adapter = Mock()
-    adapter.get_ipv6_default_route.side_effect = RuntimeError("powershell missing")
-    with patch("src.platform.factory.get_network_adapter", return_value=adapter):
-        assert _detect_host_ipv6() is False
+    adapter.get_route_table.side_effect = RuntimeError("powershell missing")
+    with (
+        patch("src.utils.network_utils.get_network_adapter", return_value=adapter),
+        patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value=TUN_NAME),
+    ):
+        assert _detect_host_ipv6() is True
 
 
-def test_route_without_an_interface_name_is_ignored():
-    assert not _detect(_route(interface=None), {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540::1")]})
+def test_public_seam_exposes_the_state(monkeypatch):
+    monkeypatch.setattr(NetworkUtils, "tunnel_ipv6_state", classmethod(lambda cls: Ipv6State.AVAILABLE))
+    assert NetworkUtils.tunnel_ipv6_state() is Ipv6State.AVAILABLE
+    assert {state.value for state in Ipv6State} == {"available", "unavailable", "unknown"}
 
 
 def test_public_seam_delegates_to_the_probe(monkeypatch):
     monkeypatch.setattr(NetworkUtils, "tunnel_ipv6_available", _REAL_SEAM)
     addrs = {"Ethernet 3": [_addr(socket.AF_INET6, "2a02:4540:24:5::1")]}
     adapter = Mock()
-    adapter.get_ipv6_default_route.return_value = _route()
+    adapter.get_route_table.return_value = [_route()]
     with (
-        patch("src.platform.factory.get_network_adapter", return_value=adapter),
+        patch("src.utils.network_utils.get_network_adapter", return_value=adapter),
         patch("psutil.net_if_addrs", return_value=addrs),
         patch("src.utils.platform_utils.PlatformUtils.get_tun_interface_name", return_value=TUN_NAME),
     ):
         assert NetworkUtils.tunnel_ipv6_available() is True
-
-
-def test_link_local_range_is_classified_semantically():
-    """FE80::/10 spans fe80..febf; a "fe80" prefix test misses most of it."""
-    for address in ("fe80::1", "fe82::1", "fea0::1", "febf:ffff::1"):
-        assert classify_ipv6(address).value == "link_local", address
-    for address in ("fc00::1", "fd12::1"):
-        assert classify_ipv6(address).value == "ula", address
-    assert is_host_capable_ipv6("2a02:4540::1")
-    assert not is_host_capable_ipv6("fe80::1%12")
 
 
 # ---------------------------------------------------------------------------

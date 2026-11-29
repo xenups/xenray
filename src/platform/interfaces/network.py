@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import subprocess
 from abc import ABC, abstractmethod
+from ipaddress import ip_network
 from typing import Optional
+
+from src.utils.ip_classification import parse_address
 
 
 class INetworkAdapter(ABC):
@@ -46,11 +49,19 @@ class INetworkAdapter(ABC):
         return _read_posix_route_table()
 
     def get_ipv6_default_route(self) -> Optional[dict]:
-        """The lowest-metric ``::/0`` route, or None when the host has no IPv6 path."""
+        """The preferred ``::/0`` route, or None when the host has no IPv6 path.
+
+        Windows prefers a default route by route metric *plus* interface metric
+        (EffectiveMetric), not by RouteMetric alone, so the comparison reads the
+        joined value when the platform provides one. Equal metrics break on
+        interface index, which keeps the answer stable across calls.
+        """
         candidates = [r for r in self.get_route_table() if r.get("family") == 6 and r.get("destination") == "::/0"]
         if not candidates:
             return None
-        return min(candidates, key=lambda row: row.get("metric") or 0)
+        return min(
+            candidates, key=lambda row: (effective_metric(row), row.get("ifindex") or 0, row.get("interface") or "")
+        )
 
     def start_interface_watcher(self, on_change_callback) -> None:
         """Start listening for network interface changes (link flap, gateway change)."""
@@ -61,39 +72,77 @@ class INetworkAdapter(ABC):
         pass
 
 
-def _run(command: list[str]) -> str:
-    """Run a route-inspection command; failure is silence, never an exception."""
+def _run(command: list[str]) -> Optional[str]:
+    """stdout when the command *ran* (empty output included), None when it did not.
+
+    The caller must be able to tell "no routes" from "no ``ip`` executable" —
+    collapsing both into "" makes a missing tool look like an empty route table
+    and silently drops IPv6.
+    """
     try:
         completed = subprocess.run(command, capture_output=True, text=True, timeout=3)
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return None
+    if completed.returncode != 0:
+        return None
     return completed.stdout
 
 
 def _read_posix_route_table() -> list[dict]:
-    """iproute2 (Linux) or BSD ``netstat -rn`` (macOS) route rows."""
+    """iproute2 (Linux) or BSD ``netstat -rn`` (macOS) route rows, both families.
+
+    Each family is queried and falls back on its own, so a broken IPv6 invocation
+    cannot discard IPv4 rows and vice versa. net-tools needs ``-A inet6`` (its
+    ``-f inet6`` silently prints the IPv4 table); BSD needs ``-f inet6``. Both
+    are tried, and rows are validated against the requested family, so a table
+    that came back unfiltered contributes nothing.
+    """
     rows: list[dict] = []
-    for family, flag in ((4, "-4"), (6, "-6")):
-        output = _run(["ip", flag, "route", "show"])
-        if output:
+    for family, ip_flag, netstat_family in ((4, "-4", "inet"), (6, "-6", "inet6")):
+        output = _run(["ip", ip_flag, "route", "show"])
+        if output is not None:
             rows.extend(_parse_ip_route(output, family))
-    if rows:
-        return rows
-    for family, flag in ((4, "inet"), (6, "inet6")):
-        rows.extend(_parse_netstat(_run(["netstat", "-rn", "-f", flag]), family))
+            continue
+        for netstat_args in (["-A", netstat_family], ["-f", netstat_family]):
+            fallback = _run(["netstat", "-rn", *netstat_args])
+            if fallback is None:
+                continue
+            parsed = _parse_netstat(fallback, family)
+            if parsed:
+                rows.extend(parsed)
+                break
     return rows
+
+
+def _normalise_destination(destination: str, family: int) -> Optional[str]:
+    """A CIDR for a route destination, or None when the token is not one.
+
+    short-cut: BSD netstat prints abbreviated destinations ("127", "link#4");
+    only well-formed CIDRs and bare addresses are kept, so those rows are dropped
+    rather than guessed. Upgrade if a platform turns out to need them.
+    """
+    if destination == "default":
+        return "::/0" if family == 6 else "0.0.0.0/0"
+    if "/" in destination:
+        try:
+            return str(ip_network(destination, strict=False))
+        except ValueError:
+            return None
+    address = parse_address(destination)
+    if address is None or address.version != family:
+        return None
+    return f"{address}/{address.max_prefixlen}"
 
 
 def _parse_ip_route(output: str, family: int) -> list[dict]:
     rows = []
     for line in output.splitlines():
         tokens = line.split()
-        if not tokens:
+        if not tokens or tokens[0] in ("unreachable", "blackhole", "prohibit", "throw"):
             continue
-        if tokens[0] == "default":
-            destination = "::/0" if family == 6 else "0.0.0.0/0"
-        else:
-            destination = tokens[0]
+        destination = _normalise_destination(tokens[0], family)
+        if destination is None:
+            continue
         row = {
             "family": family,
             "destination": destination,
@@ -118,14 +167,24 @@ def _parse_ip_route(output: str, family: int) -> list[dict]:
 
 
 def _parse_netstat(output: str, family: int) -> list[dict]:
+    """Rows from net-tools (Linux) or BSD netstat, in either column order.
+
+    Short rows (<4 tokens) and anything whose destination is not a concrete
+    prefix of the requested family are dropped, including header lines and a
+    table the tool failed to filter.
+    """
     rows = []
     for line in output.splitlines():
         tokens = line.split()
-        if len(tokens) < 4 or tokens[0] in {"Routing", "Internet", "Destination"}:
+        if len(tokens) < 4:
             continue
-        destination = tokens[0]
-        if destination == "default":
-            destination = "::/0" if family == 6 else "0.0.0.0/0"
+        text = tokens[0]
+        if family == 4 and "." in tokens[2]:  # net-tools: destination + dotted netmask
+            text = f"{tokens[0]}/{tokens[2]}"
+        destination = _normalise_destination(text, family)
+        if destination is None:
+            continue
+        metric = tokens[3] if tokens[3].isdigit() else 0
         rows.append(
             {
                 "family": family,
@@ -133,7 +192,20 @@ def _parse_netstat(output: str, family: int) -> list[dict]:
                 "interface": tokens[-1],
                 "ifindex": None,
                 "gateway": tokens[1],
-                "metric": 0,
+                "metric": int(metric),
             }
         )
     return rows
+
+
+def effective_metric(row: dict) -> int:
+    """Route preference: the platform's effective metric when it has one.
+
+    Windows: EffectiveMetric = RouteMetric + InterfaceMetric. Linux/macOS rows
+    arrive with the metric the kernel would use, so ``metric`` is enough there.
+    """
+    explicit = row.get("effective_metric")
+    if isinstance(explicit, int):
+        return explicit
+    value = row.get("metric")
+    return value if isinstance(value, int) else 0

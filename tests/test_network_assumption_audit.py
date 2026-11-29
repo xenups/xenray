@@ -47,7 +47,8 @@ def test_route_builder_and_tun_dns_use_the_parser():
 
 def test_ipv6_eligibility_reads_routing_state():
     network_utils = (SRC / "utils/network_utils.py").read_text(encoding="utf-8")
-    assert "get_ipv6_default_route()" in network_utils
+    assert "get_route_table()" in network_utils
+    assert "Ipv6State" in network_utils
     assert "is_host_capable_ipv6" in network_utils
 
 
