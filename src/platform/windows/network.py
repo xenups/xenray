@@ -189,13 +189,173 @@ def _address_family(value) -> Optional[int]:
     return family
 
 
-def read_route_table() -> list[dict]:
-    """Windows routes with effective metrics, in the shared row shape.
+def _read_route_table_iphlpapi() -> Optional[list[dict]]:
+    """Read Windows IPv4/IPv6 routes + interface metrics via IP Helper API (<1 ms).
 
-    ``effective_metric`` is ``RouteMetric + InterfaceMetric`` for the interface
-    the route leaves by; ``metric`` stays the raw RouteMetric so callers can see
-    both halves. Costs one ~300 ms call; callers cache it per connect.
+    Returns ``None`` if the Win32 API is unavailable or fails so the caller
+    can fall back to PowerShell ``Get-NetRoute``.
     """
+    if os.name != "nt":
+        return None
+    try:
+        iphlpapi = ctypes.windll.iphlpapi
+
+        class _SOCKADDR_IN(ctypes.Structure):
+            _fields_ = [
+                ("sin_family", ctypes.c_ushort),
+                ("sin_port", ctypes.c_ushort),
+                ("sin_addr", ctypes.c_ubyte * 4),
+                ("sin_zero", ctypes.c_ubyte * 8),
+            ]
+
+        class _SOCKADDR_IN6(ctypes.Structure):
+            _fields_ = [
+                ("sin6_family", ctypes.c_ushort),
+                ("sin6_port", ctypes.c_ushort),
+                ("sin6_flowinfo", wintypes.DWORD),
+                ("sin6_addr", ctypes.c_ubyte * 16),
+                ("sin6_scope_id", wintypes.DWORD),
+            ]
+
+        class _SOCKADDR_INET(ctypes.Union):
+            _fields_ = [
+                ("Ipv4", _SOCKADDR_IN),
+                ("Ipv6", _SOCKADDR_IN6),
+                ("si_family", ctypes.c_ushort),
+            ]
+
+        class _IP_ADDRESS_PREFIX(ctypes.Structure):
+            _fields_ = [
+                ("Prefix", _SOCKADDR_INET),
+                ("PrefixLength", ctypes.c_ubyte),
+            ]
+
+        class _MIB_IPFORWARD_ROW2(ctypes.Structure):
+            _fields_ = [
+                ("InterfaceLuid", ctypes.c_uint64),
+                ("InterfaceIndex", wintypes.DWORD),
+                ("DestinationPrefix", _IP_ADDRESS_PREFIX),
+                ("NextHop", _SOCKADDR_INET),
+                ("SitePrefixLength", ctypes.c_ubyte),
+                ("ValidLifetime", wintypes.DWORD),
+                ("PreferredLifetime", wintypes.DWORD),
+                ("Metric", wintypes.DWORD),
+                ("Protocol", ctypes.c_int),
+                ("Loopback", ctypes.c_ubyte),
+                ("AutoconfigureAddress", ctypes.c_ubyte),
+                ("Publish", ctypes.c_ubyte),
+                ("Immortal", ctypes.c_ubyte),
+                ("Age", wintypes.DWORD),
+                ("Origin", ctypes.c_int),
+            ]
+
+        class _MIB_IPINTERFACE_ROW(ctypes.Structure):
+            _fields_ = [
+                ("Family", ctypes.c_ushort),
+                ("InterfaceLuid", ctypes.c_uint64),
+                ("InterfaceIndex", wintypes.DWORD),
+                ("MaxReassemblySize", wintypes.DWORD),
+                ("InterfaceIdentifier", ctypes.c_uint64),
+                ("MinRouterAdvertisementInterval", wintypes.DWORD),
+                ("MaxRouterAdvertisementInterval", wintypes.DWORD),
+                ("AdvertisingEnabled", ctypes.c_ubyte),
+                ("ForwardingEnabled", ctypes.c_ubyte),
+                ("WeakHostSend", ctypes.c_ubyte),
+                ("WeakHostReceive", ctypes.c_ubyte),
+                ("UseAutomaticMetric", ctypes.c_ubyte),
+                ("UseNeighborUnreachabilityDetection", ctypes.c_ubyte),
+                ("ManagedAddressConfigurationSupported", ctypes.c_ubyte),
+                ("OtherStatefulConfigurationSupported", ctypes.c_ubyte),
+                ("AdvertiseDefaultRoute", ctypes.c_ubyte),
+                ("RouterDiscoveryBehavior", ctypes.c_int),
+                ("DadTransmits", wintypes.DWORD),
+                ("BaseReachableTime", wintypes.DWORD),
+                ("RetransmitTime", wintypes.DWORD),
+                ("PathMtuDiscoveryTimeout", wintypes.DWORD),
+                ("LinkLocalAddressBehavior", ctypes.c_int),
+                ("LinkLocalAddressTimeout", wintypes.DWORD),
+                ("ZoneIndices", wintypes.DWORD * 16),
+                ("SitePrefixLength", wintypes.DWORD),
+                ("Metric", wintypes.DWORD),
+                ("NlMtu", wintypes.DWORD),
+                ("Connected", ctypes.c_ubyte),
+                ("SupportsWakeUpPatterns", ctypes.c_ubyte),
+                ("SupportsNeighborDiscovery", ctypes.c_ubyte),
+                ("SupportsRouterDiscovery", ctypes.c_ubyte),
+                ("ReachableTime", wintypes.DWORD),
+                ("TransmitOffload", ctypes.c_ubyte),
+                ("ReceiveOffload", ctypes.c_ubyte),
+                ("DisableDefaultRoutes", ctypes.c_ubyte),
+            ]
+
+        def _fmt_addr(sa: _SOCKADDR_INET) -> tuple[Optional[int], Optional[str]]:
+            fam = sa.si_family
+            if fam == 2:
+                return 4, str(ipaddress.IPv4Address(bytes(sa.Ipv4.sin_addr)))
+            if fam == 23:
+                return 6, str(ipaddress.IPv6Address(bytes(sa.Ipv6.sin6_addr)))
+            return None, None
+
+        p_if = ctypes.c_void_p()
+        if iphlpapi.GetIpInterfaceTable(0, ctypes.byref(p_if)) != 0 or not p_if.value:
+            return None
+        try:
+            n_if = ctypes.c_uint32.from_address(p_if.value).value
+            if_arr = (_MIB_IPINTERFACE_ROW * n_if).from_address(p_if.value + 8)
+            interface_metrics: dict[tuple[int, int], int] = {}
+            for row in if_arr:
+                fam = _address_family(row.Family)
+                if fam is not None:
+                    interface_metrics[(fam, int(row.InterfaceIndex))] = int(row.Metric)
+        finally:
+            iphlpapi.FreeMibTable(p_if)
+
+        p_rt = ctypes.c_void_p()
+        if iphlpapi.GetIpForwardTable2(0, ctypes.byref(p_rt)) != 0 or not p_rt.value:
+            return None
+        try:
+            n_rt = ctypes.c_uint32.from_address(p_rt.value).value
+            rt_arr = (_MIB_IPFORWARD_ROW2 * n_rt).from_address(p_rt.value + 8)
+            aliases: dict[int, Optional[str]] = {}
+            alias_buf = ctypes.create_unicode_buffer(257)
+            rows: list[dict] = []
+            for row in rt_arr:
+                fam, dst_ip = _fmt_addr(row.DestinationPrefix.Prefix)
+                if fam is None or dst_ip is None:
+                    continue
+                _, gw_ip = _fmt_addr(row.NextHop)
+                luid = int(row.InterfaceLuid)
+                if luid not in aliases:
+                    luid_val = ctypes.c_uint64(luid)
+                    if iphlpapi.ConvertInterfaceLuidToAlias(ctypes.byref(luid_val), alias_buf, 257) == 0:
+                        aliases[luid] = alias_buf.value
+                    else:
+                        aliases[luid] = None
+                ifindex = int(row.InterfaceIndex)
+                route_metric = int(row.Metric)
+                interface_metric = interface_metrics.get((fam, ifindex), 0)
+                rows.append(
+                    {
+                        "family": fam,
+                        "destination": f"{dst_ip}/{int(row.DestinationPrefix.PrefixLength)}",
+                        "interface": aliases[luid],
+                        "ifindex": ifindex,
+                        "gateway": gw_ip,
+                        "metric": route_metric,
+                        "interface_metric": interface_metric,
+                        "effective_metric": route_metric + interface_metric,
+                    }
+                )
+            return rows
+        finally:
+            iphlpapi.FreeMibTable(p_rt)
+    except Exception as e:
+        logger.debug(f"[WindowsNetworkAdapter] IP Helper route table failed, falling back to PowerShell: {e}")
+        return None
+
+
+def _read_route_table_powershell() -> list[dict]:
+    """PowerShell ``Get-NetRoute`` fallback for :func:`read_route_table`."""
     try:
         adapter = get_process_adapter()
         completed = subprocess.run(
@@ -246,6 +406,20 @@ def read_route_table() -> list[dict]:
             }
         )
     return rows
+
+
+def read_route_table() -> list[dict]:
+    """Windows routes with effective metrics, in the shared row shape.
+
+    ``effective_metric`` is ``RouteMetric + InterfaceMetric`` for the interface
+    the route leaves by; ``metric`` stays the raw RouteMetric so callers can see
+    both halves. Uses the IP Helper API (<1 ms, zero subprocesses) with a
+    PowerShell ``Get-NetRoute`` fallback.
+    """
+    rows = _read_route_table_iphlpapi()
+    if rows is not None:
+        return rows
+    return _read_route_table_powershell()
 
 
 def _is_virtual_adapter(name: str, desc: str) -> bool:
