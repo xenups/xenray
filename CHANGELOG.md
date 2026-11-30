@@ -2,6 +2,11 @@
 
 All notable changes to XenRay will be documented in this file.
 
+## [0.4.4] - 2026-11-30
+
+### Changed
+- **Version Bump**: Bumped application version to **0.4.4**.
+
 ## [0.4.3] - 2026-11-10
 
 ### Changed
