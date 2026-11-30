@@ -197,11 +197,14 @@ def read_route_table() -> list[dict]:
     both halves. Costs one ~300 ms call; callers cache it per connect.
     """
     try:
+        adapter = get_process_adapter()
         completed = subprocess.run(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _ROUTE_TABLE_SCRIPT],
+            [CMD_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", _ROUTE_TABLE_SCRIPT],
             capture_output=True,
             text=True,
             timeout=8,
+            creationflags=adapter.get_subprocess_flags(),
+            startupinfo=adapter.get_startupinfo(),
         )
     except (OSError, subprocess.SubprocessError):
         return []

@@ -21,6 +21,7 @@ from typing import Optional
 from loguru import logger
 
 from src.platform.constants import XRAY_EXTRACT_RETRIES, XRAY_EXTRACT_RETRY_DELAY_SECONDS
+from src.platform.factory import get_process_adapter
 from src.services.core_engines.singbox_process_manager import SingboxProcessManager
 from src.services.core_engines.xray_process_manager import XrayProcessManager
 from src.utils.process_utils import ProcessUtils
@@ -189,6 +190,9 @@ class ArchiveExtractor:
                 except OSError:
                     pass
 
+            adapter = get_process_adapter()
+            flags = adapter.get_subprocess_flags()
+            startupinfo = adapter.get_startupinfo()
             for ver_flag in ["version", "-version", "-v"]:
                 try:
                     res = subprocess.run(
@@ -196,6 +200,8 @@ class ArchiveExtractor:
                         capture_output=True,
                         text=True,
                         timeout=3,
+                        creationflags=flags,
+                        startupinfo=startupinfo,
                     )
                     if res.returncode == 0:
                         first_line = (res.stdout or res.stderr).splitlines()[0].strip()

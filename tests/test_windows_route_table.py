@@ -167,3 +167,20 @@ def test_route_table_is_cached_briefly():
         adapter.get_route_table()
         adapter.get_route_table()
     assert run.call_count == 1
+
+
+def test_read_route_table_hides_console_window():
+    fake_adapter = Mock()
+    fake_adapter.get_subprocess_flags.return_value = 0x08000000
+    fake_startupinfo = object()
+    fake_adapter.get_startupinfo.return_value = fake_startupinfo
+
+    with (
+        patch("src.platform.windows.network.get_process_adapter", return_value=fake_adapter),
+        patch("subprocess.run", return_value=_run(_payload([_v4()], [_iface(11, 5, 2)]))) as run,
+    ):
+        read_route_table()
+
+    kwargs = run.call_args.kwargs
+    assert kwargs["creationflags"] == 0x08000000
+    assert kwargs["startupinfo"] is fake_startupinfo
