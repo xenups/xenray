@@ -6,6 +6,7 @@ import urllib.parse
 from typing import Any, Dict, List, Optional
 
 from src.core.parsers.base import DEFAULT_PORT, _get_cipher_suites, build_minimal_config
+from src.utils.ip_classification import parse_endpoint
 
 
 class Hysteria2Parser:
@@ -27,15 +28,8 @@ class Hysteria2Parser:
         else:
             raise ValueError("Invalid Hysteria2 link: missing password")
 
-        if ":" in host_port:
-            address, port_str = host_port.rsplit(":", 1)
-            try:
-                port = int(port_str)
-            except ValueError:
-                port = DEFAULT_PORT
-        else:
-            address = host_port
-            port = DEFAULT_PORT
+        address, endpoint_port = parse_endpoint(host_port) or (host_port, None)
+        port = endpoint_port if endpoint_port else DEFAULT_PORT
 
         params = urllib.parse.parse_qs(parsed.query)
 

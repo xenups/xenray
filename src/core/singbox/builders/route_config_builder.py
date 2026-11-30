@@ -8,6 +8,7 @@ from typing import List, Optional
 
 from src.core.constants import BASE_BYPASS_PROCESSES, TUN_GATEWAY_IPV4, XRAY_EXECUTABLE
 from src.core.logger import logger
+from src.utils.ip_classification import host_prefix
 from src.utils.network_utils import NetworkUtils
 from src.utils.platform_utils import PlatformUtils
 
@@ -15,16 +16,26 @@ from src.utils.platform_utils import PlatformUtils
 class RouteConfigBuilder:
     """Constructs inbounds, outbounds, and base route blocks for sing-box."""
 
-    def build_inbounds(self, mtu: int = 1420) -> list[dict]:
-        """Build the TUN inbound block."""
+    def build_inbounds(
+        self,
+        mtu: int = 1420,
+        ipv6: bool = False,
+        tun_ipv4: str = TUN_GATEWAY_IPV4,
+        tun_ipv6: Optional[str] = None,
+    ) -> list[dict]:
+        """Build the TUN inbound block.
+
+        ``ipv6`` adds the allocated ULA address; auto_route then installs ::/0
+        for it, so IPv6 is tunnelled instead of leaking out of the physical
+        NIC. Without it the adapter stays IPv4-only, exactly as before. The
+        address is always the plan's, never a constant.
+        """
         return [
             {
                 "type": "tun",
                 "tag": "tun-in",
                 "interface_name": PlatformUtils.get_tun_interface_name(),
-                # IPv4-only subnet — single address avoids IPv6 prefix binding
-                # errors ("need one more IPv6 address...").
-                "address": [TUN_GATEWAY_IPV4],
+                "address": [tun_ipv4] + ([tun_ipv6] if ipv6 and tun_ipv6 else []),
                 "mtu": mtu,
                 "auto_route": True,
                 "strict_route": True,
@@ -140,7 +151,13 @@ class RouteConfigBuilder:
         insert_index = 0
 
         for ip in proxy_ips:
-            rules.insert(insert_index, {"ip_cidr": f"{ip}/32", "outbound": "direct"})
+            # The host prefix comes from the parsed address: /32 on an IPv6
+            # literal would cover a whole provider range and punch a bypass hole.
+            cidr = host_prefix(ip)
+            if cidr is None:
+                logger.warning(f"[RouteConfigBuilder] skipping unparseable proxy address {ip!r}")
+                continue
+            rules.insert(insert_index, {"ip_cidr": cidr, "outbound": "direct"})
             insert_index += 1
 
         for domain in proxy_domains:

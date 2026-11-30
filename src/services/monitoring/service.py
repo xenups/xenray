@@ -69,7 +69,8 @@ class ConnectionMonitoringService:
         # Create PassiveLogMonitor (log-based failure detection)
         # Emits PASSIVE_FAILURE signal (with source: xray|singbox)
         self._log_monitor = PassiveLogMonitor(
-            on_failure_callback=lambda payload: self._emit_signal(MonitorSignal.PASSIVE_FAILURE, payload)
+            on_failure_callback=lambda payload: self._emit_signal(MonitorSignal.PASSIVE_FAILURE, payload),
+            local_ports_getter=self._local_proxy_ports,
         )
         # FP guard: require repeated failure lines before alerting. One-off
         # dial errors to a single endpoint are noise; a real outage repeats.
@@ -95,6 +96,27 @@ class ConnectionMonitoringService:
             on_connectivity_restored=lambda: self._emit_signal(MonitorSignal.ACTIVE_RESTORED),
             on_connectivity_degraded=lambda: self._emit_signal(MonitorSignal.ACTIVE_DEGRADED),
         )
+
+    def _local_proxy_ports(self) -> "set[int]":
+        """This app's own inbound ports (SOCKS + HTTP).
+
+        A dial failure to one of them is an engine/data-path failure, so the
+        passive monitor must not file it as a LAN-internal blip.
+        """
+        settings = self._app_context.settings
+        ports = set()
+        for name in ("get_proxy_port", "get_http_port"):
+            getter = getattr(settings, name, None)
+            if not callable(getter):
+                continue
+            try:
+                port = getter()
+            except Exception as e:
+                logger.debug(f"[MonitoringService] {name} failed: {e}")
+                continue
+            if isinstance(port, int):
+                ports.add(port)
+        return ports
 
     def _emit_signal(self, signal: MonitorSignal, payload: dict = None):
         """

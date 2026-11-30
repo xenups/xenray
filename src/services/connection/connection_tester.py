@@ -71,7 +71,7 @@ class ConnectionTester:
             try:
                 with requests.get(url, proxies=proxies, timeout=timeout, stream=True) as resp:
                     latency = int((time.time() - start_time) * 1000)
-                    if resp.status_code < 400:
+                    if 200 <= resp.status_code < 300:
                         return True, latency
             except (
                 requests.exceptions.Timeout,
@@ -230,13 +230,16 @@ class ConnectionTester:
         profile_config: dict,
         fetch_country: bool = False,
         socks_port: int = 0,
+        timeout: Optional[float] = None,
     ) -> Tuple[bool, str, Optional[dict]]:
         """
         Test connection for a profile synchronously.
 
         When *socks_port* is > 0 the test is performed through an existing Xray
         SOCKS proxy directly (avoids spawning a second Xray that would be
-        disrupted by the sing-box TUN on Windows).
+        disrupted by the sing-box TUN on Windows). *timeout* caps the whole
+        check; callers that retry pass their remaining budget so retries do not
+        multiply startup time.
 
         Returns (success, latency_ms_str, country_data).
         country_data is {'code': 'XX', 'name': 'Country'} or None.
@@ -278,7 +281,7 @@ class ConnectionTester:
             from src.utils.network_utils import NetworkUtils
 
             start_time = time.time()
-            if NetworkUtils.check_proxy_connectivity(socks_port):
+            if NetworkUtils.check_proxy_connectivity(socks_port, timeout=timeout or CONNECT_TIMEOUT):
                 latency = int((time.time() - start_time) * 1000)
                 logger.info(f"[ConnectionTester] SOCKS proxy verified at 127.0.0.1:{socks_port} ({latency}ms)")
                 return (True, t("connection.latency_ms", value=latency), None)

@@ -1,13 +1,96 @@
 import ipaddress
-import os
-import shutil
 import socket
-import subprocess
-from typing import List, Union
+from enum import Enum
+from typing import List, Optional, Union
 
 from src.core.constants import DNS_IP_GOOGLE
 from src.core.logger import logger
-from src.platform.factory import get_network_adapter, get_process_adapter
+from src.platform.factory import get_network_adapter
+from src.platform.interfaces.network import effective_metric
+from src.utils.proxy_probe import DEFAULT_TARGETS, check_proxy
+
+
+class Ipv6State(str, Enum):
+    """Whether the host has IPv6 worth capturing — and whether that is even known.
+
+    Conflating "no IPv6" with "could not read the route table" turns a broken
+    discovery into a silent decision to leave IPv6 untunnelled.
+    """
+
+    AVAILABLE = "available"
+    UNAVAILABLE = "unavailable"
+    UNKNOWN = "unknown"
+
+
+def _interface_addresses(interface_name: str) -> Optional[list]:
+    """IPv6 addresses bound to one interface, or None when the lookup failed."""
+    try:
+        import psutil
+
+        return [
+            addr.address
+            for addr in psutil.net_if_addrs().get(interface_name, [])
+            if addr.family == socket.AF_INET6 and addr.address
+        ]
+    except Exception as e:
+        logger.debug(f"[NetworkUtils] address scan for {interface_name} failed: {e}")
+        return None
+
+
+def _detect_host_ipv6_state() -> Ipv6State:
+    """Decide IPv6 capture from the route table and the egress interface's address.
+
+    Evidence is the ``::/0`` route, not an adapter name or an address prefix: a
+    host whose only IPv6 is link-local has no default route, a virtual adapter
+    with a real default route is a legitimate upstream, and our own TUN — which
+    installs ``::/0`` while connected — must never be mistaken for it. The egress
+    interface additionally has to carry a globally routable or ULA address,
+    because a default route without a source address captures nothing.
+
+    A route table that was read successfully and has no ``::/0`` is a definite
+    negative. A table that could not be read, or an interface whose addresses
+    could not be listed, is :attr:`Ipv6State.UNKNOWN`.
+    """
+    from src.utils.ip_classification import is_host_capable_ipv6
+    from src.utils.platform_utils import PlatformUtils
+
+    try:
+        route_table = get_network_adapter().get_route_table()
+    except Exception as e:
+        logger.debug(f"[NetworkUtils] IPv6 route probe failed: {e}")
+        return Ipv6State.UNKNOWN
+    if not route_table:
+        return Ipv6State.UNKNOWN
+
+    defaults = [row for row in route_table if row.get("family") == 6 and row.get("destination") == "::/0"]
+    if not defaults:
+        return Ipv6State.UNAVAILABLE
+    best = min(defaults, key=effective_metric)
+    interface = best.get("interface")
+    if (interface or "").lower() == PlatformUtils.get_tun_interface_name().lower():
+        # The preferred ::/0 is our own TUN: this host has no IPv6 upstream.
+        logger.debug("[NetworkUtils] only IPv6 default route is the XenRay TUN")
+        return Ipv6State.UNAVAILABLE
+    if not interface:
+        return Ipv6State.UNKNOWN
+    addresses = _interface_addresses(interface)
+    if addresses is None:
+        return Ipv6State.UNKNOWN
+    return Ipv6State.AVAILABLE if any(is_host_capable_ipv6(a) for a in addresses) else Ipv6State.UNAVAILABLE
+
+
+def _detect_host_ipv6() -> bool:
+    """Conservative boolean view: capture IPv6 unless the host is *known* to lack it.
+
+    UNKNOWN means protection could not be proven either way; leaving IPv6 outside
+    the tunnel is the failure this whole change exists to prevent, so an unknown
+    state errs towards capturing (an unused ULA costs nothing, a leak costs the
+    user's real address).
+    """
+    state = _detect_host_ipv6_state()
+    if state is Ipv6State.UNKNOWN:
+        logger.warning("[NetworkUtils] IPv6 state UNKNOWN — capturing conservatively")
+    return state is not Ipv6State.UNAVAILABLE
 
 
 class NetworkUtils:
@@ -63,6 +146,16 @@ class NetworkUtils:
             return False
 
     @staticmethod
+    def tunnel_ipv6_state() -> Ipv6State:
+        """AVAILABLE / UNAVAILABLE / UNKNOWN — the explicit host IPv6 decision."""
+        return _detect_host_ipv6_state()
+
+    @staticmethod
+    def tunnel_ipv6_available() -> bool:
+        """True when the host has IPv6 the tunnel must capture (UNKNOWN errs to True)."""
+        return _detect_host_ipv6()
+
+    @staticmethod
     def check_internet_connection(host=DNS_IP_GOOGLE, port=53, timeout=3, retries=3):
         """
         Check if there is an active internet connection by connecting to a reliable host.
@@ -109,75 +202,24 @@ class NetworkUtils:
         Args:
             port: SOCKS5 proxy port
             target_url: Optional URL to test. If None, uses robust HTTPS/HTTP fallbacks.
-            timeout: Max seconds per request (default 2.5)
-            retries: Number of fallback endpoints to try (default 2)
+            timeout: Max seconds per request (default 5.0, floored at 2)
+            retries: Number of endpoints tried. Every endpoint is independent,
+                so one failure does not convict the tunnel; ``1`` with an
+                explicit ``target_url`` means "just this one".
 
         Returns:
             True if connectivity is confirmed through the proxy, False otherwise
         """
-        curl_path = shutil.which("curl")
-        if not curl_path:
-            # Fail-CLOSED: without curl the heavy probe cannot verify
-            # end-to-end routing through the proxy, so report the probe as
-            # FAILED rather than pretending connectivity is fine. A missing
-            # curl must never mask real connectivity loss.
-            logger.warning("curl not found — proxy connectivity check FAILED (fail-closed)")
-            return False
+        targets = list(DEFAULT_TARGETS)
+        if target_url and target_url not in targets:
+            targets.insert(0, target_url)
+        if target_url and retries == 1:
+            targets = [target_url]  # caller asked for this one endpoint only
 
-        default_targets = [
-            "https://cp.cloudflare.com/generate_204",
-            "https://www.gstatic.com/generate_204",
-            "http://www.gstatic.com/generate_204",
-        ]
-
-        if target_url and target_url not in default_targets:
-            targets = [target_url] + default_targets
-        else:
-            targets = default_targets
-
-        connect_timeout = str(max(timeout, 2))
-
-        for url in targets[:retries]:
-            cmd = [
-                curl_path,
-                "-x",
-                f"socks5h://127.0.0.1:{port}",
-                url,
-                "--connect-timeout",
-                connect_timeout,
-                "--max-time",
-                connect_timeout,
-                "-s",
-                "-o",
-                os.devnull,
-                "-w",
-                "%{http_code}",
-            ]
-
-            try:
-                startupinfo = get_process_adapter().get_startupinfo()
-
-                result = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    creationflags=get_process_adapter().get_subprocess_flags(),
-                    startupinfo=startupinfo,
-                    check=False,
-                )
-
-                if result.returncode == 0:
-                    code = result.stdout.strip()
-                    logger.info(f"Proxy check to {url} returned: {code}")
-                    if code.isdigit() and int(code) > 0:
-                        return True
-                else:
-                    logger.debug(f"Proxy check to {url} failed: {result.stderr}")
-
-            except Exception as e:
-                logger.debug(f"Proxy check error to {url}: {e}")
-
-        return False
+        result = check_proxy(port, targets, timeout=max(timeout, 2.0))
+        if not result.ok:
+            logger.warning(f"Proxy connectivity through 127.0.0.1:{port} FAILED: {result.line()}")
+        return result.ok
 
     @staticmethod
     def detect_optimal_mtu(host=DNS_IP_GOOGLE, min_mtu=1280, max_mtu=1480, timeout=2, mtu_mode="auto") -> int:

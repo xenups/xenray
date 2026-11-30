@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import ctypes
 import ipaddress
+import json
 import os
 import re
 import socket
 import subprocess
 import threading
+import time
 from ctypes import wintypes
 from typing import Callable, Optional, Tuple
 
@@ -24,6 +26,7 @@ from loguru import logger
 from src.platform.constants import CMD_IPCONFIG, CMD_POWERSHELL, CMD_ROUTE
 from src.platform.factory import get_process_adapter
 from src.platform.interfaces import INetworkAdapter
+from src.utils.ip_classification import parse_address
 
 # Windows IP Helper API constants (GetAdaptersAddresses)
 GAA_FLAG_INCLUDE_PREFIX = 0x10
@@ -150,6 +153,98 @@ VIRTUAL_ADAPTER_KEYWORDS = (
 )
 
 
+# One PowerShell process for both halves of the route decision: routes carry
+# RouteMetric, interfaces carry InterfaceMetric, and Windows prefers a default
+# route by EffectiveMetric = RouteMetric + InterfaceMetric. JSON keeps the output
+# locale-independent, unlike route print / netsh tables.
+_ROUTE_TABLE_SCRIPT = (
+    "[pscustomobject]@{"
+    "routes = @(Get-NetRoute -ErrorAction SilentlyContinue | "
+    "Select-Object AddressFamily,DestinationPrefix,InterfaceIndex,InterfaceAlias,NextHop,RouteMetric);"
+    "interfaces = @(Get-NetIPInterface -ErrorAction SilentlyContinue | "
+    "Select-Object AddressFamily,InterfaceIndex,InterfaceMetric)"
+    "} | ConvertTo-Json -Depth 3 -Compress"
+)
+
+# Get-NetRoute and Get-NetIPInterface serialise AddressFamily as an enum whose
+# IPv6 value is 23, not 6. Unknown values are skipped, never assumed to be IPv4:
+# that assumption is what hid a live IPv6 default route on this host.
+_ADDRESS_FAMILY = {
+    2: 4,
+    4: 4,
+    23: 6,
+    6: 6,
+    "IPv4": 4,
+    "IPv6": 6,
+    "ipv4": 4,
+    "ipv6": 6,
+}
+
+
+def _address_family(value) -> Optional[int]:
+    """Map an AddressFamily value to 4/6, or None when it is not a known form."""
+    family = _ADDRESS_FAMILY.get(value)
+    if family is None:
+        logger.debug(f"[WindowsNetworkAdapter] ignoring unknown AddressFamily {value!r}")
+    return family
+
+
+def read_route_table() -> list[dict]:
+    """Windows routes with effective metrics, in the shared row shape.
+
+    ``effective_metric`` is ``RouteMetric + InterfaceMetric`` for the interface
+    the route leaves by; ``metric`` stays the raw RouteMetric so callers can see
+    both halves. Costs one ~300 ms call; callers cache it per connect.
+    """
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _ROUTE_TABLE_SCRIPT],
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if completed.returncode != 0 or not completed.stdout.strip():
+        return []
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return []
+    if isinstance(payload, list):  # a bare route array
+        payload = {"routes": payload}
+    elif "routes" not in payload and "interfaces" not in payload:  # a single route object
+        payload = {"routes": [payload]}
+
+    interface_metrics = {}
+    for item in payload.get("interfaces") or []:
+        family = _address_family(item.get("AddressFamily"))
+        if family is None:
+            continue
+        interface_metrics[(family, item.get("InterfaceIndex"))] = item.get("InterfaceMetric") or 0
+
+    rows = []
+    for item in payload.get("routes") or []:
+        family = _address_family(item.get("AddressFamily"))
+        if family is None:
+            continue
+        route_metric = item.get("RouteMetric") or 0
+        interface_metric = interface_metrics.get((family, item.get("InterfaceIndex")), 0)
+        rows.append(
+            {
+                "family": family,
+                "destination": item.get("DestinationPrefix"),
+                "interface": item.get("InterfaceAlias"),
+                "ifindex": item.get("InterfaceIndex"),
+                "gateway": item.get("NextHop"),
+                "metric": route_metric,
+                "interface_metric": interface_metric,
+                "effective_metric": route_metric + interface_metric,
+            }
+        )
+    return rows
+
+
 def _is_virtual_adapter(name: str, desc: str) -> bool:
     """True if adapter name or description contains virtual/tunnel device markers."""
     target = f"{name} {desc}".lower()
@@ -239,7 +334,7 @@ def get_physical_nic_candidates() -> list[dict]:
                 if sock and sock.contents.sa_family == AF_INET:
                     raw = ctypes.string_at(ctypes.addressof(sock.contents) + 4, 4)
                     cand_gw = socket.inet_ntoa(raw)
-                    if not _is_loopback_or_nonlan(cand_gw) and not _is_tun_subnet_ip(cand_gw):
+                    if not _is_loopback_or_nonlan(cand_gw) and not is_own_tun_address(cand_gw):
                         gateway_ip = cand_gw
                         break
                 ga = g.Next
@@ -272,19 +367,29 @@ EGRESS_PROBE_TIMEOUT = 0.5
 ROUTE_COMMAND_TIMEOUT = 5  # seconds
 IPCONFIG_COMMAND_TIMEOUT = 5  # seconds
 
-# TUN gateway subnet — skip the TUN adapter's own DNS if present (that loops
-# back into sing-box).  Systemic via ``ipaddress``, never a string prefix.
-_TUN_DNS_SUBNET = "10.0.0.0/24"
 
+def is_own_tun_address(ip: str) -> bool:
+    """True when *ip* is bound to the XenRay TUN adapter.
 
-def _is_tun_subnet_ip(ip: str) -> bool:
-    """True if *ip* falls inside the XenRay TUN subnet."""
-    try:
-        addr = ipaddress.ip_address(ip)
-        net = ipaddress.ip_network(_TUN_DNS_SUBNET, strict=False)
-        return addr in net
-    except ValueError:
+    Matched by adapter identity (the TUN's own name constant) rather than by a
+    subnet guess: the TUN network is now allocated per host, so a fixed prefix
+    would silently stop matching and let the TUN look like the primary uplink.
+    """
+    if not ip:
         return False
+    try:
+        import psutil
+
+        from src.utils.platform_utils import PlatformUtils
+
+        tun_name = PlatformUtils.get_tun_interface_name().lower()
+        for name, addrs in psutil.net_if_addrs().items():
+            if name.lower() != tun_name:
+                continue
+            return any(parse_address(addr.address) is not None and addr.address.split("%")[0] == ip for addr in addrs)
+    except Exception as e:
+        logger.debug(f"[WindowsNetworkAdapter] TUN address check failed for {ip}: {e}")
+    return False
 
 
 def _is_loopback_or_nonlan(ip: str) -> bool:
@@ -328,11 +433,27 @@ def _get_subnet(ip: str) -> str:
     return f"{parts[0]}.{parts[1]}.{parts[2]}.0/24"
 
 
+# NetIPAddressAddressState: ConvertTo-Json emits the number, not the name.
+_IPV6_PREFERRED = 4
+_IPV6_USABLE_STATES = (4, "Preferred")
+
+
 class WindowsNetworkAdapter(INetworkAdapter):
     """Physical NIC discovery via IP Helper API (GetAdaptersAddresses)."""
 
+    _route_table_cache: Optional[tuple] = None
+
     def get_physical_nic_candidates(self) -> list[dict]:
         return get_physical_nic_candidates()
+
+    def get_route_table(self) -> list[dict]:
+        """Windows route table (cached briefly: a connect reads it several times)."""
+        now = time.monotonic()
+        if self._route_table_cache and now - self._route_table_cache[0] < 3.0:
+            return self._route_table_cache[1]
+        rows = read_route_table()
+        self._route_table_cache = (now, rows)
+        return rows
 
     def get_physical_lan_ip(self) -> Optional[str]:
         """Primary physical LAN IPv4 from IP Helper + default-route egress."""
@@ -392,7 +513,7 @@ class WindowsNetworkAdapter(INetworkAdapter):
                         # Skip the TUN adapter's own subnet DNS if present —
                         # that loops back into sing-box (systemic via the
                         # TUN subnet, never a string prefix).
-                        if line and not _is_tun_subnet_ip(line):
+                        if line and not is_own_tun_address(line):
                             servers.append(line)
                 except Exception:
                     pass
@@ -477,7 +598,7 @@ class WindowsNetworkAdapter(INetworkAdapter):
                             continue
                         # TUN adapters carry no default gateway (IP Helper
                         # already filtered them); skip if one slipped in.
-                        if _is_tun_subnet_ip(interface_ip):
+                        if is_own_tun_address(interface_ip):
                             logger.warning(f"[WindowsNetworkAdapter] Ignored potential TUN interface: {interface_ip}")
                             continue
                         interface_name = self._get_interface_name(interface_ip)
@@ -592,9 +713,17 @@ class WindowsNetworkAdapter(INetworkAdapter):
                 return False
 
             if expected_ip:
-                clean_ip = expected_ip.split("/")[0] if "/" in expected_ip else expected_ip
-                iface_ips = [a.address for a in addrs[found_iface] if getattr(a, "family", None) == socket.AF_INET]
-                if clean_ip not in iface_ips:
+                expected = parse_address(expected_ip.split("/")[0])
+                if expected is None:
+                    return False
+                # Family-agnostic and normalised. psutil reports IPv4 as AF_INET
+                # and IPv6 as AF_INET6 with a %scope suffix, so filtering on
+                # AF_INET and comparing raw strings meant an expected ULA could
+                # never match: IPv4 became ready, IPv6 never did.
+                observed = [parse_address(a.address.split("%")[0]) for a in addrs[found_iface]]
+                if not any(value == expected for value in observed if value is not None):
+                    return False
+                if expected.version == 6 and not self.is_ipv6_address_usable(found_iface, expected):
                     return False
 
             if_stat = stats.get(found_iface)
@@ -605,6 +734,55 @@ class WindowsNetworkAdapter(INetworkAdapter):
         except Exception as e:
             logger.debug(f"[WindowsNetworkAdapter] Error checking interface readiness: {e}")
             return False
+
+    def get_interface_addresses(self, interface_name: str) -> list[str]:
+        """Every address bound to the TUN adapter — readiness diagnostics only."""
+        import psutil
+
+        target = interface_name.lower()
+        try:
+            for name, addrs in psutil.net_if_addrs().items():
+                low = name.lower()
+                if low == target or "singtun" in low or "xenray-tun" in low:
+                    return [a.address for a in addrs]
+        except Exception as e:
+            logger.debug(f"[WindowsNetworkAdapter] address enumeration failed: {e}")
+        return []
+
+    def is_ipv6_address_usable(self, interface_name: str, address) -> bool:
+        """False only when Windows says the address is not usable *yet*.
+
+        A fresh address stays ``Tentative`` until duplicate-address detection
+        finishes; presence alone would then report a tunnel that carries no
+        IPv6. An unreadable state is a pass — missing evidence is not evidence
+        against the adapter.
+        """
+        script = (
+            f"Get-NetIPAddress -InterfaceAlias '{interface_name}' -AddressFamily IPv6 "
+            "-ErrorAction Stop | Select-Object IPAddress,AddressState | ConvertTo-Json -Compress"
+        )
+        try:
+            out = subprocess.run(
+                [CMD_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", script],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                creationflags=get_process_adapter().get_subprocess_flags(),
+            )
+        except (OSError, subprocess.SubprocessError):
+            return True
+        if out.returncode != 0 or not (out.stdout or "").strip():
+            return True
+        try:
+            rows = json.loads(out.stdout)
+        except ValueError:
+            return True
+        for row in rows if isinstance(rows, list) else [rows]:
+            if parse_address(str(row.get("IPAddress", "")).split("%")[0]) == address:
+                # ConvertTo-Json serialises the enum as its number: 4 = Preferred,
+                # 1 = Tentative, 2 = Deprecated, 3 = Duplicate.
+                return row.get("AddressState", _IPV6_PREFERRED) in _IPV6_USABLE_STATES
+        return True
 
     def __init__(self):
         self._watcher: Optional[WindowsInterfaceWatcher] = None

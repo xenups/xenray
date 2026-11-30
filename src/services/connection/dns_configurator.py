@@ -21,6 +21,7 @@ from src.core.constants import (
     TAG_DIRECT,
     TAG_PROXY,
 )
+from src.utils.ip_classification import parse_endpoint
 
 
 def _is_ip(address: str) -> bool:
@@ -188,8 +189,9 @@ class DnsConfigurator:
                 bare = bare[len(prefix) :]
         if "/" in bare:
             bare = bare.split("/")[0]
-        if ":" in bare and bare.count(":") == 1:
-            bare = bare.split(":")[0]
+        endpoint = parse_endpoint(bare)
+        if endpoint and endpoint[1] is not None:  # strip a real port, never a v6 group
+            bare = endpoint[0]
         return bare
 
     def build_tun_servers(self) -> list:

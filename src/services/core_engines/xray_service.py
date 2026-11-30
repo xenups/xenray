@@ -107,10 +107,6 @@ class XrayService:
     def _restore_smhr(self):
         self._dns_mgr._restore_smhr()
 
-    @staticmethod
-    def _check_ipv6_interface_available(creation_flags: int) -> bool:
-        return TunDnsService.ipv6_available(creation_flags)
-
     def _configure_windows_tun_dns(self, config_file_path: str):
         self._dns_mgr.setup_tun_dns(config_file_path)
 

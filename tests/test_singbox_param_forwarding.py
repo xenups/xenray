@@ -13,6 +13,7 @@ Covers:
 """
 from __future__ import annotations
 
+import threading
 from unittest.mock import MagicMock, patch
 
 from src.core.config_builders.singbox_config_builder import SingboxConfigBuilder
@@ -155,6 +156,7 @@ class TestSingboxServiceForwardsRoutingCountry:
         svc._process_manager = MagicMock()
         svc._route_manager = MagicMock()
         svc._smhr_was_enabled = False
+        svc._cleanup_lock = threading.RLock()
         svc._config_builder.build.return_value = {
             "inbounds": [],
             "outbounds": [{"type": "direct", "tag": "direct"}],
@@ -190,6 +192,7 @@ class TestSingboxServiceForwardsRoutingCountry:
         svc._process_manager = MagicMock()
         svc._route_manager = MagicMock()
         svc._smhr_was_enabled = False
+        svc._cleanup_lock = threading.RLock()
         svc._config_builder.build.return_value = {
             "inbounds": [],
             "outbounds": [{"type": "direct", "tag": "direct"}],

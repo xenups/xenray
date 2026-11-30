@@ -73,6 +73,37 @@ import pytest  # noqa: E402
 from loguru import logger  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _active_tun_network_plan(monkeypatch):
+    """Pin the TUN allocation: the candidate pool is checked against the real route
+    table, so an unpinned suite would pick a different prefix on every host."""
+    from src.core.constants import TUN_GATEWAY_IPV4
+    from src.core.tun_network_plan import TunNetworkPlan
+
+    plan = TunNetworkPlan(ipv4=TUN_GATEWAY_IPV4, ipv6=None, ipv4_reason="pinned", ipv6_reason="host has no IPv6 path")
+    for module in (
+        "src.core.config_builders.singbox_config_builder",
+        "src.services.connection.tun_injector",
+        "src.services.core_engines.singbox_service",
+        "src.services.connection.connection_orchestrator",
+    ):
+        monkeypatch.setattr(f"{module}.detect_plan_from_host", lambda capture_ipv6=False: plan, raising=False)
+    return plan
+
+
+@pytest.fixture(autouse=True)
+def _host_ipv6_absent(monkeypatch):
+    """Pin the TUN IPv6 decision to "host has none".
+
+    Generated config must not depend on whether the machine running the suite
+    happens to have IPv6, so the default is IPv4-only here and the dual-stack
+    tests opt in by patching this to True.
+    """
+    from src.utils.network_utils import NetworkUtils
+
+    monkeypatch.setattr(NetworkUtils, "tunnel_ipv6_available", staticmethod(lambda: False))
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _neutralise_destructive_service_cleanup():
     """Patch destructive system mutations for the WHOLE test session.

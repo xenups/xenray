@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from unittest.mock import patch
 
-from src.services.monitoring.active_connectivity_monitor import ActiveConnectivityMonitor
+from src.services.monitoring.active_connectivity_monitor import PROBE_NO_RESPONSE, PROBE_OK, ActiveConnectivityMonitor
 
 
 def _wait_for(condition, timeout: float = 3.0):
@@ -26,7 +26,7 @@ def test_healthy_connection_no_events():
         on_connectivity_restored=lambda: restored.append(1),
         on_connectivity_degraded=lambda: degraded.append(1),
     )
-    with patch.object(monitor, "_probe_socks_socket", return_value=True):
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_OK):
         monitor.start(session_id=1)
         try:
             time.sleep(0.5)
@@ -49,7 +49,7 @@ def test_light_probe_failure_then_http_ok_no_loss():
         on_connectivity_degraded=lambda: degraded.append(1),
     )
     # Light probe always fails; HTTP probe always succeeds
-    with patch.object(monitor, "_probe_socks_socket", return_value=False):
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_NO_RESPONSE):
         with patch.object(monitor, "_verify_connectivity", return_value=True):
             monitor.start(session_id=1)
             try:
@@ -69,16 +69,15 @@ def test_probe_failure_triggers_lost_after_confirmation():
         on_connectivity_restored=lambda: restored.append(1),
         on_connectivity_degraded=lambda: degraded.append(1),
     )
-    with patch.object(monitor, "_check_traffic_flow", return_value=False):
-        with patch.object(monitor, "_probe_socks_socket", return_value=False):
-            with patch.object(monitor, "_verify_connectivity", return_value=False):
-                monitor.start(session_id=1)
-                try:
-                    for _ in range(10):
-                        monitor._check_connectivity()
-                    assert _wait_for(lambda: len(lost) == 1), f"Expected exactly 1 LOST event, got {len(lost)}"
-                finally:
-                    monitor.stop()
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_NO_RESPONSE):
+        with patch.object(monitor, "_verify_connectivity", return_value=False):
+            monitor.start(session_id=1)
+            try:
+                for _ in range(10):
+                    monitor._check_connectivity()
+                assert _wait_for(lambda: len(lost) == 1), f"Expected exactly 1 LOST event, got {len(lost)}"
+            finally:
+                monitor.stop()
     assert len(lost) == 1, f"Expected exactly 1 LOST event, got {len(lost)}"
 
 
@@ -93,31 +92,29 @@ def test_restored_emitted_after_recovery():
     )
 
     # Phase 1: fail repeatedly → LOST
-    with patch.object(monitor, "_check_traffic_flow", return_value=False):
-        with patch.object(monitor, "_probe_socks_socket", return_value=False):
-            with patch.object(monitor, "_verify_connectivity", return_value=False):
-                monitor.start(session_id=1)
-                try:
-                    for _ in range(10):
-                        monitor._check_connectivity()
-                    assert _wait_for(lambda: len(lost) == 1), f"Expected exactly 1 LOST event, got {len(lost)}"
-                finally:
-                    monitor.stop()
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_NO_RESPONSE):
+        with patch.object(monitor, "_verify_connectivity", return_value=False):
+            monitor.start(session_id=1)
+            try:
+                for _ in range(10):
+                    monitor._check_connectivity()
+                assert _wait_for(lambda: len(lost) == 1), f"Expected exactly 1 LOST event, got {len(lost)}"
+            finally:
+                monitor.stop()
 
     assert len(lost) == 1
 
     # Phase 2: healthy again → RESTORED
     # NOTE: start() resets _is_connected=True, so we simulate the recovery
     # by checking while the monitor is already running (not after stop).
-    with patch.object(monitor, "_check_traffic_flow", return_value=False):
-        with patch.object(monitor, "_probe_socks_socket", return_value=True):
-            monitor.start(session_id=2)
-            try:
-                monitor._is_connected = False  # simulate previous LOST state
-                monitor._check_connectivity()
-                assert _wait_for(lambda: len(restored) == 1), f"Expected exactly 1 RESTORED event, got {len(restored)}"
-            finally:
-                monitor.stop()
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_OK):
+        monitor.start(session_id=2)
+        try:
+            monitor._is_connected = False  # simulate previous LOST state
+            monitor._check_connectivity()
+            assert _wait_for(lambda: len(restored) == 1), f"Expected exactly 1 RESTORED event, got {len(restored)}"
+        finally:
+            monitor.stop()
 
     assert len(restored) == 1, f"Expected exactly 1 RESTORED event, got {len(restored)}"
 
@@ -154,7 +151,7 @@ def test_single_heavy_probe_failure_does_not_trigger_lost():
         on_connectivity_restored=lambda: restored.append(1),
         on_connectivity_degraded=lambda: degraded.append(1),
     )
-    with patch.object(monitor, "_probe_socks_socket", return_value=False):
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_NO_RESPONSE):
         # Heavy probe alternates: fail once, succeed once — never 2 consecutive.
         results = [False, True, False, True, False, True, False, True, False, True]
         it = iter(results)
@@ -177,14 +174,13 @@ def test_two_consecutive_heavy_failures_emit_lost_once():
         on_connectivity_restored=lambda: restored.append(1),
         on_connectivity_degraded=lambda: degraded.append(1),
     )
-    with patch.object(monitor, "_check_traffic_flow", return_value=False):
-        with patch.object(monitor, "_probe_socks_socket", return_value=False):
-            with patch.object(monitor, "_verify_connectivity", return_value=False):
-                monitor.start(session_id=7)
-                try:
-                    for _ in range(6):
-                        monitor._check_connectivity()
-                    assert _wait_for(lambda: len(lost) == 1), f"Expected exactly 1 LOST event, got {len(lost)}"
-                finally:
-                    monitor.stop()
+    with patch.object(monitor, "_probe_socks_socket", return_value=PROBE_NO_RESPONSE):
+        with patch.object(monitor, "_verify_connectivity", return_value=False):
+            monitor.start(session_id=7)
+            try:
+                for _ in range(6):
+                    monitor._check_connectivity()
+                assert _wait_for(lambda: len(lost) == 1), f"Expected exactly 1 LOST event, got {len(lost)}"
+            finally:
+                monitor.stop()
     assert len(lost) == 1

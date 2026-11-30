@@ -14,6 +14,7 @@ from loguru import logger
 from src.platform.constants import CMD_IPCONFIG, CMD_NETSH, CMD_POWERSHELL, DNS_FALLBACK_V4, TUN_ADAPTER_NAME
 from src.platform.factory import get_process_adapter
 from src.platform.interfaces import ITunDnsConfigurator
+from src.utils.ip_classification import is_ipv4, is_ipv6
 
 # TUN adapter appear wait (30 s total).
 TUN_ADAPTER_WAIT_ITERATIONS = 60
@@ -46,8 +47,8 @@ class WindowsTunDnsConfigurator(ITunDnsConfigurator):
 
         flags = self._flags()
         servers = list(tun_dns) if tun_dns else list(DNS_FALLBACK_V4)
-        v4 = [s for s in servers if ":" not in s]
-        v6 = [s for s in servers if ":" in s]
+        v4 = [s for s in servers if is_ipv4(s)]
+        v6 = [s for s in servers if is_ipv6(s)]
 
         primary_v4 = v4[0] if v4 else DNS_FALLBACK_V4[0]
         self._set_v4(adapter_name, primary_v4, v4, flags)

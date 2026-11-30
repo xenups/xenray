@@ -258,8 +258,10 @@ class TestParseVLESS:
     def test_ipv6(self):
         link = "vless://uuid@[2001:db8::1]:8443?type=tcp#IPv6"
         result = LinkParser.parse_link(link)
-        addr = result["config"]["outbounds"][0]["settings"]["vnext"][0]["address"]
-        assert addr == "[2001:db8::1]"
+        vnext = result["config"]["outbounds"][0]["settings"]["vnext"][0]
+        # Xray's vnext.address takes a bare literal; the brackets are URL syntax.
+        assert vnext["address"] == "2001:db8::1"
+        assert vnext["port"] == 8443
 
     def test_tls_full(self):
         link = "vless://uuid@example.com:443?security=tls&sni=sni.com&fp=chrome&alpn=h2,http/1.1&allowInsecure=1#TLS"

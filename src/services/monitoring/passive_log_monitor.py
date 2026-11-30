@@ -21,7 +21,7 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, List, Optional
+from typing import Callable, Iterable, List, Optional
 
 from loguru import logger
 
@@ -121,11 +121,28 @@ class PassiveLogMonitor:
         r")(?![\d.])"
     )
 
+    # Classification of a failing dial target. The blanket "private IP =>
+    # harmless" rule is wrong in both directions: a failure to OUR OWN proxy
+    # port is an engine/data-path failure, and a failure to a private-range DNS
+    # resolver (e.g. 10.10.10.10) is a DNS-path failure.
+    TARGET_ENGINE = "engine"  # our own SOCKS/HTTP inbound port
+    TARGET_RESOLVER = "resolver"  # DNS path (xray ECH, sing-box dns exchange)
+    TARGET_PRIVATE = "private"  # some other LAN service
+    TARGET_PUBLIC = "public"  # a real remote destination
+
+    # First IPv4 token in the line plus its optional port, used to recognise
+    # dials to our own inbounds regardless of the address (127.0.0.1 or LAN IP).
+    IPV4_PORT_RE = re.compile(r"(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?")
+
+    # Log shapes that carry a DNS resolver target rather than a data path.
+    DNS_PATH_MARKERS = ("dns: exchange failed", "at server: udp://", "at server: tcp://")
+
     # Configuration
     CHECK_INTERVAL = 1.0  # seconds between log checks
     DEBOUNCE_SECONDS = 5.0  # Minimum time between alerts
     MAX_COOLDOWN_SECONDS = 300.0  # 5 minutes max
     BASE_COOLDOWN_SECONDS = 5.0
+    DNS_PATH_WARN_SECONDS = 30.0  # debounce for resolver-path warnings
     # FP guard: consecutive-match threshold before an alert fires. Default 1
     # (alert on first match — keeps legacy single-line semantics for embedders
     # and tests). Production wiring (ConnectionMonitoringService) raises this
@@ -137,6 +154,7 @@ class PassiveLogMonitor:
         self,
         on_failure_callback: Callable[[dict], None] = None,
         log_files: Optional[List[str]] = None,
+        local_ports_getter: Optional[Callable[[], Iterable[int]]] = None,
     ):
         """
         Initialize the monitor.
@@ -146,8 +164,13 @@ class PassiveLogMonitor:
                 detected. Receives a payload dict with ``source``.
             log_files: Optional list of log file paths to tail. Defaults to
                 the Xray-core and sing-box TUN logs.
+            local_ports_getter: Callable returning this app's own inbound
+                ports (SOCKS/HTTP). A dial failure to one of them is an engine
+                failure, never a LAN-internal blip.
         """
         self._on_failure = on_failure_callback
+        self._local_ports_getter = local_ports_getter
+        self._last_dns_path_warn = 0.0
         # Default: tail BOTH cores (Xray proxy + sing-box TUN engine)
         self._log_files = log_files or [XRAY_LOG_FILE, SINGBOX_LOG_FILE]
         self._running = False
@@ -529,14 +552,18 @@ class PassiveLogMonitor:
                 # carry an explicit target, while other keywords (fatal:,
                 # failed to start, ...) are engine failures with no target.
                 if keyword in self.DIAL_TARGET_KEYWORDS:
-                    # C1: private/LAN-address guard — a dial/timeout failure
-                    # against an INTERNAL address is a local-service outage,
-                    # NOT a VPN path failure.
-                    if self._is_private_target(line):
+                    # Target classification replaces the old blanket "private
+                    # IP => harmless" rule: our own inbound port and a private
+                    # range resolver are both meaningful failures.
+                    classification = self._classify_target(line)
+                    if classification == self.TARGET_PRIVATE:
                         logger.debug(
                             f"[PassiveLogMonitor] Keyword '{keyword}' matched but target is "
-                            "private/LAN — skipping alert (internal dial, not a VPN path failure)"
+                            "a LAN service — skipping alert (not a VPN path failure)"
                         )
+                        break
+                    if classification == self.TARGET_RESOLVER:
+                        self._log_dns_path_failure(line)
                         break
                     # C1b: direct-outbound guard — traffic that never entered
                     # the VPN tunnel (using outbound/direct) failing is a
@@ -555,6 +582,50 @@ class PassiveLogMonitor:
             # Non-error log line: do NOT reset sliding window (normal traffic
             # interleaved with failure lines must not suppress genuine outages).
             pass
+
+    def _classify_target(self, line: str) -> str:
+        """Classify the failing target of a dial-type log line.
+
+        Order matters: our own inbound port wins over everything (a failure to
+        reach it is the engine, not the LAN), then a DNS resolver target, then
+        plain RFC1918/LAN services, then a real remote destination.
+        """
+        local_ports = self._local_ports()
+        if local_ports:
+            for match in self.IPV4_PORT_RE.finditer(line):
+                port = match.group(2)
+                if port and int(port) in local_ports:
+                    return self.TARGET_ENGINE
+
+        lower = line.lower()
+        if any(marker in lower for marker in self.DNS_PATH_MARKERS):
+            return self.TARGET_RESOLVER
+        if self._is_private_target(line):
+            return self.TARGET_PRIVATE
+        return self.TARGET_PUBLIC
+
+    def _local_ports(self) -> "set[int]":
+        """This app's own inbound ports; empty when not wired."""
+        if not self._local_ports_getter:
+            return set()
+        try:
+            return set(self._local_ports_getter())
+        except Exception as e:
+            logger.debug(f"[PassiveLogMonitor] Local port provider failed: {e}")
+            return set()
+
+    def _log_dns_path_failure(self, line: str):
+        """Surface resolver-path failures without asking for a reconnect.
+
+        A resolver that is filtered for good (a private-range anycast DNS the
+        ISP drops, say) would otherwise reconnect the tunnel forever; whether
+        the tunnel itself is dead is the active probe's call.
+        """
+        now = time.time()
+        if now - self._last_dns_path_warn < self.DNS_PATH_WARN_SECONDS:
+            return
+        self._last_dns_path_warn = now
+        logger.warning(f"[PassiveLogMonitor] DNS path failure (resolver unreachable): {line.strip()}")
 
     @staticmethod
     def _is_private_target(line: str) -> bool:

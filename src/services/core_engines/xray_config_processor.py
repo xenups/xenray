@@ -60,6 +60,7 @@ from src.core.constants import (
 from src.services.connection.dns_configurator import DnsConfigurator
 from src.services.connection.tun_injector import TunInjector, is_ip
 from src.services.core_engines.config_patcher import ConfigPatcher
+from src.utils.ip_classification import parse_endpoint
 from src.utils.network_utils import NetworkUtils
 
 
@@ -117,13 +118,15 @@ class XrayConfigProcessor:
     # Public API — preserved from previous interface
     # ------------------------------------------------------------------
 
-    def process_config(self, config: dict, mode: str = MODE_PROXY) -> dict:
+    def process_config(self, config: dict, mode: str = MODE_PROXY, tun_plan=None) -> dict:
         """
         Process config for Xray usage.
 
         Args:
             config: Raw configuration
             mode: "proxy" or "vpn" — when "vpn", a native TUN inbound is injected
+            tun_plan: TUN networks allocated once for this connection attempt;
+                without one the injector reads host state itself
 
         Returns:
             Processed configuration
@@ -180,6 +183,7 @@ class XrayConfigProcessor:
                 routing_country=routing_country,
                 routing_rules=routing_rules,
                 proxy_server_ips=proxy_server_ips,
+                plan=tun_plan,
             )
         else:
             # Proxy mode: inject routing rules directly into Xray routing table
@@ -378,10 +382,9 @@ class XrayConfigProcessor:
             # Also extract destination redirect address if this is a repack outbound (e.g. tls-repack-dns)
             elif outbound.get("settings", {}).get("redirect"):
                 redirect = outbound["settings"]["redirect"]
-                if ":" in redirect:
-                    addr = redirect.rsplit(":", 1)[0]
-                else:
-                    addr = redirect
+                # Unknown shapes keep the whole value: a wrong split would send
+                # the bypass route to a truncated address.
+                addr = (parse_endpoint(redirect) or (redirect, None))[0]
                 if addr:
                     addresses.append(addr)
 
