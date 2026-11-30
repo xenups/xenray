@@ -2,6 +2,14 @@
 
 All notable changes to XenRay will be documented in this file.
 
+## [0.4.5] - 2026-12-01
+
+### Fixed
+- **Windows Console Flash**: Added `CREATE_NO_WINDOW` and `SW_HIDE` `STARTUPINFO` to `read_route_table()` PowerShell calls and `ArchiveExtractor` binary version checks so no terminal window flashes open and closed when connecting or verifying binaries on Windows.
+
+### Changed
+- **Version Bump**: Bumped application version to **0.4.5**.
+
 ## [0.4.4] - 2026-11-30
 
 ### Changed
