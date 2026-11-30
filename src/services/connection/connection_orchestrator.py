@@ -327,11 +327,12 @@ class ConnectionOrchestrator:
         if trace:
             trace.mark("HEALTH_CHECK_START")
         last_latency = None
+        completed = 0
         deadline = time.monotonic() + HEALTH_DEADLINE_SECONDS
         for attempt in range(1, HEALTH_RETRIES + 1):
             remaining = deadline - time.monotonic()
             if remaining <= 1.0:
-                logger.warning(f"[ConnectionOrchestrator] Verification deadline reached after {attempt - 1} attempts")
+                logger.warning(f"[ConnectionOrchestrator] Verification deadline reached after {completed} attempts")
                 break
             # Each attempt gets its share of what is left, so the retries cannot
             # multiply into a minute of startup when the tunnel is black-holed.
@@ -346,6 +347,7 @@ class ConnectionOrchestrator:
                     trace.mark("HEALTH_CHECK_END")
                 return True
             last_latency = latency
+            completed = attempt
             logger.warning(
                 f"[ConnectionOrchestrator] Verification attempt {attempt}/{HEALTH_RETRIES} failed: {latency}"
             )
@@ -356,7 +358,7 @@ class ConnectionOrchestrator:
             trace.mark("HEALTH_CHECK_FAIL")
             trace.mark("HEALTH_CHECK_END")
         logger.warning(
-            f"[ConnectionOrchestrator] Connection verification failed after {HEALTH_RETRIES} attempts: {last_latency}"
+            f"[ConnectionOrchestrator] Connection verification failed after {completed} attempts: {last_latency}"
         )
         if step_callback:
             step_callback(t("connection.failed"))

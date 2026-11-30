@@ -69,3 +69,12 @@ def test_the_timeout_reaches_the_tester_instead_of_being_dropped(orchestrator):
     tester = _Tester(succeed_on=2)
     assert orchestrator(tester) is True
     assert all(t is not None and t >= 3.0 for t in tester.calls)
+
+
+def test_the_final_message_counts_the_attempts_that_ran(orchestrator, monkeypatch):
+    logged: list[str] = []
+    monkeypatch.setattr(mod.logger, "warning", lambda msg, *a, **k: logged.append(str(msg)))
+    tester = _Tester(sleep=1.0)
+    assert orchestrator(tester, deadline=2.5) is False
+    assert not any("failed after 3 attempts" in line for line in logged)
+    assert any("Verification deadline reached after 1 attempts" in line for line in logged)

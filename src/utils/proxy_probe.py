@@ -17,6 +17,7 @@ import subprocess
 import time
 from dataclasses import dataclass, replace
 from typing import Sequence
+from urllib.parse import urlsplit
 
 from src.core.logger import logger
 from src.platform.factory import get_process_adapter
@@ -90,10 +91,23 @@ def socks_connect(port: int, host: str = "1.1.1.1", host_port: int = 853, timeou
 
     ``ok`` here means "the proxy accepted CONNECT" — deliberately weaker than the
     endpoint probes, and only used to tell a dead listener from a broken tunnel.
+    *host* may be a name: the proxy then resolves it (atyp 3), which is the
+    difference between a proxy that cannot reach a destination and a data plane
+    that accepts connections and then says nothing.
     """
     started = time.monotonic()
     try:
-        with socket.create_connection(("127.0.0.1", port), timeout=timeout) as sock:
+        sock = socket.create_connection(("127.0.0.1", port), timeout=timeout)
+    except OSError as e:
+        return ProbeResult(
+            False,
+            f"socks://{host}:{host_port}",
+            "listener",
+            f"{type(e).__name__}: {e}",
+            elapsed=time.monotonic() - started,
+        )
+    try:
+        with sock:
             sock.settimeout(timeout)
             sock.sendall(b"\x05\x01\x00")
             greeting = sock.recv(2)
@@ -103,7 +117,12 @@ def socks_connect(port: int, host: str = "1.1.1.1", host_port: int = 853, timeou
                 return ProbeResult(
                     False, f"socks://{host}:{host_port}", "socks", f"auth method 0x{greeting[1]:02x} required"
                 )
-            sock.sendall(b"\x05\x01\x00\x01" + socket.inet_aton(host) + host_port.to_bytes(2, "big"))
+            try:
+                addr = b"\x01" + socket.inet_aton(host)
+            except OSError:
+                name = host.encode("idna")
+                addr = b"\x03" + bytes([len(name)]) + name
+            sock.sendall(b"\x05\x01\x00" + addr + host_port.to_bytes(2, "big"))
             reply = sock.recv(10)
             code = reply[1] if len(reply) >= 2 else None
             detail = SOCKS5_REPLIES.get(code, f"unexpected reply 0x{code:02x}" if code is not None else "no reply")
@@ -114,11 +133,21 @@ def socks_connect(port: int, host: str = "1.1.1.1", host_port: int = 853, timeou
                 detail,
                 elapsed=time.monotonic() - started,
             )
+    except TimeoutError:
+        # The listener accepted but the proxy never answered CONNECT: that is the
+        # proxy failing to reach the destination, not a dead listener.
+        return ProbeResult(
+            False,
+            f"socks://{host}:{host_port}",
+            "socks",
+            f"CONNECT not answered within {timeout:.1f}s",
+            elapsed=time.monotonic() - started,
+        )
     except OSError as e:
         return ProbeResult(
             False,
             f"socks://{host}:{host_port}",
-            "listener",
+            "socks",
             f"{type(e).__name__}: {e}",
             elapsed=time.monotonic() - started,
         )
@@ -226,4 +255,14 @@ def check_proxy(
 
     if not failures:
         return ProbeResult(False, targets[0] if targets else "", "timeout", "deadline exhausted before any probe")
-    return failures[-1]
+
+    last = failures[-1]
+    if last.stage in {"timeout", "empty-reply", "recv"}:
+        # The endpoint probe already proved the proxy accepts CONNECT to an IP.
+        # Asking it for the endpoint's own name separates "the proxy cannot reach
+        # or resolve this destination" from "the tunnel carries CONNECT but no data".
+        host = urlsplit(last.url).hostname or ""
+        if host:
+            named = socks_connect(port, host, 443, timeout=min(3.0, max(1.0, deadline)))
+            last = replace(last, detail=f"{last.detail} [proxy CONNECT {host}:443: {named.detail}]")
+    return last

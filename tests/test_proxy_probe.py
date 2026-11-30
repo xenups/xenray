@@ -86,6 +86,10 @@ class _Handler(socketserver.BaseRequestHandler):
                 sock.sendall(b"\x05\x04\x00\x01" + b"\x00" * 4 + b"\x00\x00")
                 return
 
+            if server.behaviour == "hang-connect":
+                time.sleep(5.0)  # never answers CONNECT — a proxy that cannot reach it
+                return
+
             sock.sendall(b"\x05\x00\x00\x01" + b"\x00" * 4 + b"\x00\x00")
 
             if server.behaviour == "silent":
@@ -238,3 +242,27 @@ def test_a_reported_line_carries_no_credentials(socks_server):
     assert result.ok
     assert "@" not in result.line()
     assert "//" not in result.line().split("stage=")[0] or result.line().startswith("http://")
+
+
+def test_a_hostname_goes_to_the_proxy_as_a_name(socks_server):
+    """socks5h semantics: the proxy resolves it, so the probe must send atyp 3."""
+    server = socks_server()
+    result = socks_connect(server.port, "cp.cloudflare.com", 443, timeout=3.0)
+    assert result.ok
+    assert result.url == "socks://cp.cloudflare.com:443"
+
+
+def test_a_proxy_that_never_answers_connect_is_reported_as_such(socks_server):
+    server = socks_server(behaviour="hang-connect")
+    result = check_proxy(server.port, targets=[ALPHA], timeout=1.0)
+    assert not result.ok
+    assert "proxy CONNECT alpha.test:443" in result.detail
+    assert "timed out" in result.detail
+
+
+def test_the_failure_line_separates_endpoint_from_proxy_reachability(socks_server):
+    """Endpoint probe timed out; the proxy still answered CONNECT for the name."""
+    server = socks_server(behaviour="silent")
+    result = check_proxy(server.port, targets=[ALPHA], timeout=1.0)
+    assert result.stage == "timeout"
+    assert "[proxy CONNECT alpha.test:443: succeeded]" in result.detail
