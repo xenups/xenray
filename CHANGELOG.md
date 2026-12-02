@@ -2,6 +2,14 @@
 
 All notable changes to XenRay will be documented in this file.
 
+## [0.4.6] - 2026-12-02
+
+### Fixed
+- **First-Launch SSL Crash**: Bundled the Flet desktop client archive (`flet_desktop/app/`) and `certifi` CA bundle in PyInstaller builds and configured `SSL_CERT_FILE` / `REQUESTS_CA_BUNDLE` at startup so XenRay launches cleanly offline or behind strict network filtering without hitting `SSL: CERTIFICATE_VERIFY_FAILED`.
+
+### Changed
+- **Version Bump**: Bumped application version to **0.4.6**.
+
 ## [0.4.5] - 2026-12-01
 
 ### Fixed
