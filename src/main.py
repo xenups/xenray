@@ -11,6 +11,7 @@ from src.core.logger import logger
 
 # 1. Register AppUserModelID for Windows Process Grouping (Must run BEFORE ft.app/ft.run)
 AppInitializer.setup_windows_process_grouping()
+AppInitializer.configure_ssl_certificates()
 
 
 def get_absolute_icon_path() -> str:

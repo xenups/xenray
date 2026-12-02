@@ -1,3 +1,5 @@
-# Legacy hook — flet_desktop was merged into flet starting v0.24+.
-# The package no longer exists as a separate distribution.
-# All assets and binaries are now handled by hook-flet.py.
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+
+datas = collect_data_files("flet_desktop")
+binaries = collect_dynamic_libs("flet_desktop")
+hiddenimports = collect_submodules("flet_desktop")
