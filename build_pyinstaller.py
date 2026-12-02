@@ -92,6 +92,87 @@ def get_windivert_args():
     return args
 
 
+def get_flet_desktop_args():
+    """--add-data flag to bundle the Flet desktop client archive inside flet_desktop/app/.
+
+    Without this bundled archive, `flet_desktop.ensure_client_cached()` attempts to
+    download the Flet client from GitHub Releases via `urllib.request.urlopen()` on
+    first launch, which crashes with SSL/network errors for users behind strict
+    internet filtering or without prior `~/.flet/client` cache.
+    """
+    try:
+        import flet_desktop
+        import flet_desktop.version
+    except ImportError as exc:
+        print(f"\nERROR: flet_desktop is required for packaging: {exc}")
+        sys.exit(1)
+
+    artifact = flet_desktop.get_artifact_filename()
+    ver = flet_desktop.version.version
+    dest_dir = os.path.join("flet_desktop", "app")
+
+    bundled = os.path.join(flet_desktop.get_package_bin_dir(), artifact)
+    if os.path.isfile(bundled) and os.path.getsize(bundled) > 0:
+        print(f"[build] Using pre-bundled Flet desktop client: {bundled}")
+        return [f"--add-data={bundled}{os.pathsep}{dest_dir}"]
+
+    cache_dir = os.path.join(PROJECT_ROOT, ".cache", "flet_desktop", ver)
+    os.makedirs(cache_dir, exist_ok=True)
+    staged_path = os.path.join(cache_dir, artifact)
+
+    if not (os.path.isfile(staged_path) and os.path.getsize(staged_path) > 0):
+        url = os.environ.get(
+            "FLET_CLIENT_URL",
+            f"https://github.com/flet-dev/flet/releases/download/v{ver}/{artifact}",
+        )
+        print(f"[build] Downloading Flet desktop client v{ver} ({artifact}) for offline bundling...")
+        tmp_path = staged_path + ".tmp"
+        try:
+            import requests
+
+            with requests.get(url, stream=True, timeout=(15, 120)) as resp:
+                resp.raise_for_status()
+                with open(tmp_path, "wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=65536):
+                        if chunk:
+                            fh.write(chunk)
+            if os.path.getsize(tmp_path) == 0:
+                raise RuntimeError("Downloaded Flet desktop archive is empty")
+            os.replace(tmp_path, staged_path)
+            print(f"[build] Staged Flet desktop client at {staged_path} ({os.path.getsize(staged_path):,} bytes)")
+        except Exception as download_err:
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            # Fallback for offline local builds: archive an already-cached ~/.flet/client dir
+            if artifact.endswith(".zip"):
+                import zipfile
+                from pathlib import Path
+
+                flavor = "light" if get_platform() == "linux" else "full"
+                local_client = Path.home() / ".flet" / "client" / f"flet-desktop-{flavor}-{ver}"
+                if local_client.is_dir():
+                    print(f"[build] Download failed ({download_err}); archiving local cache {local_client}...")
+                    with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                        for root, _, files in os.walk(local_client):
+                            for fname in files:
+                                if fname == ".last-used":
+                                    continue
+                                full_path = os.path.join(root, fname)
+                                rel_path = os.path.relpath(full_path, local_client)
+                                zf.write(full_path, rel_path)
+                    os.replace(tmp_path, staged_path)
+                else:
+                    print(f"\nERROR: Failed to download Flet desktop client ({download_err}) and no local cache found.")
+                    sys.exit(1)
+            else:
+                print(f"\nERROR: Failed to download Flet desktop client ({download_err}).")
+                sys.exit(1)
+    else:
+        print(f"[build] Using cached Flet desktop client: {staged_path}")
+
+    return [f"--add-data={staged_path}{os.pathsep}{dest_dir}"]
+
+
 def get_platform_specific_args():
     """Get platform-specific PyInstaller arguments."""
     current_platform = get_platform()
@@ -272,6 +353,8 @@ def main():
         "--exclude-module=test",
         # Core dependencies only (minimal set to reduce RAM)
         "--hidden-import=requests",
+        "--hidden-import=certifi",
+        "--collect-data=certifi",
         "--hidden-import=loguru",
         "--hidden-import=pystray",
         "--hidden-import=PIL",
@@ -299,6 +382,9 @@ def main():
 
     # Bundle WinDivert (.dll/.sys) for SNI spoofing (Windows, pydivert present)
     cmd.extend(get_windivert_args())
+
+    # Bundle Flet desktop client archive so first launch never needs GitHub download
+    cmd.extend(get_flet_desktop_args())
 
     # Add icon
     cmd.extend(icon_option)
