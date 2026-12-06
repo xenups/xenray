@@ -233,3 +233,9 @@ nul
 # Hermes plan files (local only)
 .hermes/
 /icon.ico
+
+# Frontend & Tauri build artifacts
+node_modules/
+frontend/dist/
+src-tauri/target/
+src-tauri/binaries/
