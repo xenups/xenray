@@ -1,0 +1,7 @@
+allowBuilds:
+  "@tailwindcss/oxide": true
+  "@ui-sdk/core": true
+  esbuild: true
+onlyBuiltDependencies:
+  - esbuild
+  - "@tailwindcss/oxide"

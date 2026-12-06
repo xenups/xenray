@@ -9,8 +9,6 @@ import time
 import uuid
 from typing import Any, Callable, List, Optional, Tuple
 
-import flet as ft
-
 from src.core.logger import logger
 from src.services.connection.connection_tester import ConnectionTester
 
@@ -179,12 +177,12 @@ class LatencyTester:
     def _latency_color(success: bool, latency_val: int) -> str:
         """Map a latency result to the UI color."""
         if not success:
-            return ft.Colors.RED_400
+            return "red400"
         if latency_val < 1000:
-            return ft.Colors.GREEN_400
+            return "green400"
         if latency_val < 2000:
-            return ft.Colors.ORANGE_400
-        return ft.Colors.RED_400
+            return "orange400"
+        return "red400"
 
     def clear_cache(self):
         """Clear the results cache."""
