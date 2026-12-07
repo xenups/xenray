@@ -56,7 +56,7 @@ export function Sidebar() {
                 <span
                   aria-hidden
                   data-glass-highlight=""
-                  className="pointer-events-none absolute inset-0 rounded-xl bg-purple-600/35 ring-1 ring-purple-400/35 transition-opacity duration-200 [[data-glass-moving]_&]:opacity-40"
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-[#2b194d] ring-1 ring-purple-400/35 [[data-glass-moving]_&]:opacity-0"
                 />
               )}
               <span className="relative z-20 flex items-center justify-center">
