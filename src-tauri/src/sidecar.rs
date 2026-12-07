@@ -106,15 +106,16 @@ impl SidecarManager {
 
         let venv_python = if cfg!(windows) {
             let local_venv = repo_root.join(".venv").join("Scripts").join("python.exe");
-            let sibling_venv = repo_root
-                .parent()
-                .map(|p| p.join("xenray").join(".venv").join("Scripts").join("python.exe"));
+            let sibling_venv = repo_root.parent().map(|p| {
+                p.join("xenray")
+                    .join(".venv")
+                    .join("Scripts")
+                    .join("python.exe")
+            });
             if local_venv.exists() {
                 Some(local_venv)
-            } else if let Some(sv) = sibling_venv.filter(|p| p.exists()) {
-                Some(sv)
             } else {
-                None
+                sibling_venv.filter(|p| p.exists())
             }
         } else {
             let local_venv = repo_root.join(".venv").join("bin").join("python");
@@ -138,7 +139,11 @@ impl SidecarManager {
         let _ = app;
         (
             python_bin,
-            vec!["-u".to_string(), "-m".to_string(), "src.backend.main".to_string()],
+            vec![
+                "-u".to_string(),
+                "-m".to_string(),
+                "src.backend.main".to_string(),
+            ],
             Some(repo_root),
         )
     }
@@ -209,7 +214,9 @@ impl SidecarManager {
                     Ok(0) => break, // EOF
                     Ok(n) => {
                         if n > MAX_LINE_BYTES {
-                            eprintln!("[xenray-backend] Dropping oversized IPC message ({n} bytes)");
+                            eprintln!(
+                                "[xenray-backend] Dropping oversized IPC message ({n} bytes)"
+                            );
                             continue;
                         }
                         let line = String::from_utf8_lossy(&buf).trim().to_string();
@@ -232,7 +239,8 @@ impl SidecarManager {
 
                         match parsed.get("type").and_then(|v| v.as_str()) {
                             Some("response") => {
-                                if let Ok(resp) = serde_json::from_value::<ProtocolResponse>(parsed) {
+                                if let Ok(resp) = serde_json::from_value::<ProtocolResponse>(parsed)
+                                {
                                     if let Some(tx) = pending.lock().await.remove(&resp.id) {
                                         let _ = tx.send(resp);
                                     }
@@ -369,7 +377,10 @@ impl SidecarManager {
                 self.pending.lock().await.remove(&id);
                 Err(ProtocolError {
                     code: "REQUEST_TIMEOUT".to_string(),
-                    message: format!("Request '{method}' timed out after {}ms", timeout.as_millis()),
+                    message: format!(
+                        "Request '{method}' timed out after {}ms",
+                        timeout.as_millis()
+                    ),
                 })
             }
         }
@@ -403,9 +414,7 @@ pub async fn backend_call(
 }
 
 #[tauri::command]
-pub async fn backend_status(
-    state: tauri::State<'_, Arc<SidecarManager>>,
-) -> Result<Value, String> {
+pub async fn backend_status(state: tauri::State<'_, Arc<SidecarManager>>) -> Result<Value, String> {
     Ok(json!({
         "ready": state.is_ready(),
     }))

@@ -30,6 +30,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": [
+      "binaries/xenray-backend"
+    ],
     "icon": [
       "icons/icon.png",
       "icons/icon.ico",

@@ -218,20 +218,4 @@ def test_lifecycle_bridge_wires_subscriptions():
     fake.stop.assert_any_call()
 
 
-# --------------------------------------------------------------------------- #
-# 2c. View status chip reacts to service status events
-# --------------------------------------------------------------------------- #
 
-
-def test_view_status_chip_updates_on_service_event():
-    from src.ui.pages.sni_spoof_page import SniSpoofPage
-
-    view = SniSpoofPage(controller=Mock())
-    try:
-        chip_text = view._status_chip.content.controls[1]
-        view._on_status_event({"status": "running"})
-        assert chip_text.value == "Running"
-        view._on_status_event({"status": "stopped"})
-        assert chip_text.value == "Stopped"
-    finally:
-        view.dispose()

@@ -21,7 +21,13 @@ pub fn show_main_window(app: &AppHandle) {
 }
 
 pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
-    let status_item = MenuItem::with_id(app, "tray_status", "XenRay — Disconnected", false, None::<&str>)?;
+    let status_item = MenuItem::with_id(
+        app,
+        "tray_status",
+        "XenRay — Disconnected",
+        false,
+        None::<&str>,
+    )?;
     let open_item = MenuItem::with_id(app, "tray_open", "Open XenRay", true, None::<&str>)?;
     let toggle_item = MenuItem::with_id(app, "tray_toggle", "Connect", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "tray_quit", "Quit", true, None::<&str>)?;
@@ -31,7 +37,14 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let menu = Menu::with_items(
         app,
-        &[&status_item, &sep1, &open_item, &toggle_item, &sep2, &quit_item],
+        &[
+            &status_item,
+            &sep1,
+            &open_item,
+            &toggle_item,
+            &sep2,
+            &quit_item,
+        ],
     )?;
 
     app.manage(TrayMenuState {
@@ -55,15 +68,23 @@ pub fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                 let app_handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let sidecar = app_handle.state::<Arc<SidecarManager>>();
-                    if let Ok(status) = sidecar.request("connection.get_status", json!({}), Some(5000)).await {
+                    if let Ok(status) = sidecar
+                        .request("connection.get_status", json!({}), Some(5000))
+                        .await
+                    {
                         let state = status
                             .get("state")
                             .and_then(|v| v.as_str())
                             .unwrap_or("disconnected");
-                        if state == "connected" || state == "connecting" || state == "reconnecting" {
-                            let _ = sidecar.request("connection.disconnect", json!({}), Some(15000)).await;
+                        if state == "connected" || state == "connecting" || state == "reconnecting"
+                        {
+                            let _ = sidecar
+                                .request("connection.disconnect", json!({}), Some(15000))
+                                .await;
                         } else {
-                            let _ = sidecar.request("connection.connect", json!({}), Some(30000)).await;
+                            let _ = sidecar
+                                .request("connection.connect", json!({}), Some(30000))
+                                .await;
                         }
                     }
                 });
