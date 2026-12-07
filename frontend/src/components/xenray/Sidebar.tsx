@@ -35,33 +35,16 @@ const NAV_ITEMS: NavItem[] = [
 ]
 
 export function Sidebar() {
-  const { activePage, setActivePage, connection, backendReady, appVersion } = useAppStore()
-
-  const statusColor =
-    connection.state === 'connected'
-      ? 'bg-emerald-400'
-      : connection.state === 'connecting' || connection.state === 'reconnecting'
-        ? 'bg-amber-400 animate-pulse'
-        : connection.state === 'degraded'
-          ? 'bg-rose-400'
-          : 'bg-zinc-500'
+  const { activePage, setActivePage, backendReady, appVersion } = useAppStore()
 
   return (
-    <aside className="flex h-full w-56 shrink-0 flex-col border-r border-white/8 bg-[#0d0d14]/95 p-3 select-none">
-      <div className="mb-4 flex items-center gap-2.5 px-2.5 py-2">
-        <div className="flex size-8 items-center justify-center rounded-xl bg-violet-600/20 text-violet-400 ring-1 ring-violet-500/30">
-          <Shield className="size-4" />
-        </div>
-        <div className="min-w-0">
-          <div className="text-sm font-semibold tracking-tight text-white">XenRay</div>
-          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-            <span className={`inline-block size-1.5 rounded-full ${statusColor}`} />
-            <span className="capitalize">{connection.state}</span>
-          </div>
-        </div>
+    <aside className="flex h-full w-48 shrink-0 flex-col border-r border-white/6 bg-[#0b0b10] p-3 select-none">
+      <div className="mb-4 flex items-center justify-between px-2.5 py-1.5">
+        <span className="text-sm font-semibold tracking-tight text-white">XenRay</span>
+        <span className="text-[11px] text-zinc-500">v{appVersion}</span>
       </div>
 
-      <nav className="flex-1 space-y-0.5 overflow-y-auto pr-0.5" aria-label="Primary navigation">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto" aria-label="Primary navigation">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
           const active = activePage === item.id
@@ -70,10 +53,10 @@ export function Sidebar() {
               key={item.id}
               type="button"
               onClick={() => setActivePage(item.id)}
-              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium transition-colors ${
+              className={`flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-colors ${
                 active
-                  ? 'bg-violet-500/18 text-white ring-1 ring-violet-400/25'
-                  : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'
+                  ? 'bg-white/10 font-medium text-white'
+                  : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200'
               }`}
             >
               <Icon className={`size-4 shrink-0 ${active ? 'text-violet-400' : 'text-zinc-500'}`} />
@@ -83,13 +66,10 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="mt-3 border-t border-white/8 px-2.5 pt-3 text-[11px] text-zinc-500">
-        <div className="flex items-center justify-between">
-          <span>v{appVersion}</span>
-          <span className={backendReady ? 'text-emerald-400/90' : 'text-amber-400/90'}>
-            {backendReady ? 'Core Ready' : 'Starting...'}
-          </span>
-        </div>
+      <div className="mt-2 px-2.5 pt-2 text-[11px] text-zinc-500">
+        <span className={backendReady ? 'text-emerald-400/80' : 'text-amber-400/80'}>
+          {backendReady ? 'Core Ready' : 'Starting...'}
+        </span>
       </div>
     </aside>
   )

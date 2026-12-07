@@ -287,10 +287,34 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         }
       })
 
-      const status = await getBackendStatus()
-      if (active && status.ready) {
+      let readyResolved = false
+      const markReady = async () => {
+        if (readyResolved || !active) return
+        readyResolved = true
         setBackendReady(true)
         await refreshAll()
+      }
+
+      const status = await getBackendStatus()
+      if (active && status.ready) {
+        await markReady()
+      } else if (isTauriRuntime()) {
+        // Poll briefly in case backend.ready fired before webview event listener attached
+        const pollId = window.setInterval(async () => {
+          if (!active || readyResolved) {
+            window.clearInterval(pollId)
+            return
+          }
+          try {
+            const s = await getBackendStatus()
+            if (s.ready) {
+              window.clearInterval(pollId)
+              await markReady()
+            }
+          } catch {
+            // ignore transient check errors
+          }
+        }, 250)
       }
     }
 
