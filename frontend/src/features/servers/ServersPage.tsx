@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { FileUp, Gauge, Globe, Info, ListFilter, MoreVertical, Play, Plus, Search, Trash2 } from 'lucide-react'
+import { FileUp, Gauge, Globe, ListFilter, MoreVertical, Play, Plus, Search, Share2, Trash2 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -44,7 +45,10 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     profiles,
     connection,
     pingResults,
+    pingingIds,
     isPingingAll,
+    settings,
+    updateSettings,
     selectProfile,
     pingProfile,
     pingAllProfiles,
@@ -53,14 +57,12 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     t,
   } = useAppStore()
 
+  const sortMode: SortMode = settings?.sort_mode === 'latency' ? 'latency' : 'name'
   const [query, setQuery] = useState('')
-  const [sortMode, setSortMode] = useState<SortMode>('name')
   const [addOpen, setAddOpen] = useState(false)
   const [linkInput, setLinkInput] = useState('')
   const [nameInput, setNameInput] = useState('')
   const [manualConfigInput, setManualConfigInput] = useState('')
-  const [inspectProfile, setInspectProfile] = useState<ProfileSummary | null>(null)
-  const [inspectDetails, setInspectDetails] = useState<Record<string, unknown> | null>(null)
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
   const filteredProfiles = useMemo(() => {
@@ -137,16 +139,18 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     }
   }
 
-  const handleInspect = async (profile: ProfileSummary) => {
-    setInspectProfile(profile)
-    setInspectDetails(null)
+  const handleShare = async (profile: ProfileSummary) => {
     try {
-      const res = await backendCall<{ details: Record<string, unknown> }>('profiles.inspect', {
-        profile_id: profile.id,
-      })
-      setInspectDetails(res.details)
-    } catch {
-      setInspectDetails({ error: 'Unable to inspect profile details' })
+      const res = await backendCall<{ link: string }>('profiles.share', { profile_id: profile.id })
+      if (isTauriRuntime()) {
+        await writeText(res.link)
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(res.link)
+      }
+      toast.success({ title: t('server_list.link_copied', 'Config link copied') })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Share failed'
+      toast.error({ title: 'Share failed', description: msg })
     }
   }
 
@@ -157,7 +161,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     >
       {/* Top Search & + Add Server Bar (matches original XenRay screenshot) */}
       <div className="flex items-center gap-2.5">
-        <div className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 transition-colors focus-within:border-purple-500/50">
+        <div className="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 transition-colors focus-within:border-purple-500/50">
           <Search className="size-4 shrink-0 text-zinc-400" />
           <input
             type="text"
@@ -172,10 +176,10 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
           type="button"
           aria-label="Add server"
           onClick={() => setAddOpen(true)}
-          className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/20 px-3.5 text-xs font-medium text-white transition-colors hover:bg-purple-600/35"
+          className="flex h-9 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl border border-purple-500/35 bg-purple-600/20 px-3 text-xs font-medium text-white transition-colors hover:bg-purple-600/35"
         >
           <Plus className="size-3.5" />
-          <span>{t('add_dialog.title', 'Add Server')}</span>
+          <span>Add Server</span>
         </button>
       </div>
 
@@ -213,7 +217,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
               type="button"
               aria-label="Toggle sort order"
               title={`${t('server_list.sort_label', 'Sort')}: ${sortMode === 'name' ? t('server_list.sort_name', 'Name') : t('server_list.sort_ping', 'Ping')}`}
-              onClick={() => setSortMode((m) => (m === 'name' ? 'latency' : 'name'))}
+              onClick={() => void updateSettings({ sort_mode: sortMode === 'name' ? 'latency' : 'name' })}
               className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
             >
               <ListFilter className="size-[18px]" />
@@ -250,6 +254,8 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
               p.server ? `${p.server}${p.port ? `:${p.port}` : ''}` : p.country || 'Custom',
             ].filter(Boolean)
 
+            const isPinging = Boolean(pingingIds[p.id])
+
             return (
               <div
                 key={p.id}
@@ -259,9 +265,11 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                 className={`group relative flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-[#161922]/90 px-3.5 py-2.5 backdrop-blur-md transition-all ${
                   openMenuId === p.id ? 'z-30' : 'z-0'
                 } ${
-                  selected
-                    ? 'border-purple-400/50 ring-1 ring-purple-500/25 shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.12)]'
-                    : 'border-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/[0.16]'
+                  isPinging
+                    ? 'border-cyan-400/75 ring-1 ring-purple-400/60 shadow-[0_0_22px_rgba(56,189,248,0.4),0_0_32px_rgba(168,85,247,0.35)] animate-pulse'
+                    : selected
+                      ? 'border-purple-400/50 ring-1 ring-purple-500/25 shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                      : 'border-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/[0.16]'
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -310,15 +318,15 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                       </button>
                       <button
                         type="button"
-                        aria-label={`Inspect ${p.name}`}
+                        aria-label={`Share ${p.name}`}
                         onClick={() => {
                           setOpenMenuId(null)
-                          void handleInspect(p)
+                          void handleShare(p)
                         }}
                         className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
                       >
-                        <Info className="size-3.5" />
-                        <span>{t('server_list.details', 'Details')}</span>
+                        <Share2 className="size-3.5" />
+                        <span>{t('server_list.share', 'Share')}</span>
                       </button>
                       <button
                         type="button"
@@ -400,22 +408,6 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
         </GlassDialogContent>
       </GlassDialog>
 
-      {/* Inspect Server Dialog */}
-      <GlassDialog open={inspectProfile !== null} onOpenChange={(o) => !o && setInspectProfile(null)}>
-        <GlassDialogContent className="max-w-md p-5">
-          <GlassDialogTitle className="text-base font-semibold text-white">
-            {inspectProfile?.name ?? t('server_list.details', 'Server Details')}
-          </GlassDialogTitle>
-          <pre className="mt-3 max-h-60 overflow-auto rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-[11px] text-zinc-300">
-            {JSON.stringify(inspectDetails ?? { loading: true }, null, 2)}
-          </pre>
-          <div className="mt-3 flex justify-end">
-            <GlassButton size="sm" onClick={() => setInspectProfile(null)}>
-              {t('close_dialog.cancel', 'Close')}
-            </GlassButton>
-          </div>
-        </GlassDialogContent>
-      </GlassDialog>
     </div>
   )
 }

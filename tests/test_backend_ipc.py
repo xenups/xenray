@@ -338,10 +338,15 @@ def test_all_ui_commands_smoke(ipc_harness, monkeypatch):
     )["profile"]
     plist = call("profiles.list")
     assert len(plist["profiles"]) == 2
+    assert plist["profiles"][0]["protocol"] == "vless"
+    assert plist["profiles"][0]["server"] == "1.2.3.4"
+    assert plist["profiles"][0]["port"] == 443
     assert call("profiles.get", {"profile_id": p1["id"]})["profile"]["id"] == p1["id"]
     assert call("profiles.select", {"profile_id": p1["id"]})["selected_profile_id"] == p1["id"]
     inspected = call("profiles.inspect", {"profile_id": p1["id"]})
     assert "details" in inspected
+    shared = call("profiles.share", {"profile_id": p1["id"]})
+    assert shared["link"]
 
     # Chains
     chain = call("chains.create", {"name": "Test Chain", "profile_ids": [p1["id"], p2["id"]]})["chain"]

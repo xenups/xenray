@@ -49,6 +49,7 @@ interface AppContextValue {
   statsHistory: StatsPoint[]
   profiles: ProfileSummary[]
   pingResults: Record<string, PingResultEvent>
+  pingingIds: Record<string, boolean>
   isPingingAll: boolean
   subscriptions: SubscriptionItem[]
   chains: ChainItem[]
@@ -154,6 +155,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [statsHistory, setStatsHistory] = useState<StatsPoint[]>([])
   const [profiles, setProfiles] = useState<ProfileSummary[]>([])
   const [pingResults, setPingResults] = useState<Record<string, PingResultEvent>>({})
+  const [pingingIds, setPingingIds] = useState<Record<string, boolean>>({})
   const [isPingingAll, setIsPingingAll] = useState(false)
   const [subscriptions, setSubscriptions] = useState<SubscriptionItem[]>([])
   const [chains, setChains] = useState<ChainItem[]>([])
@@ -287,8 +289,20 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         } else if (evt.name === 'profiles.ping_result') {
           const res = evt.payload as unknown as PingResultEvent
           setPingResults((prev) => ({ ...prev, [res.profile_id]: res }))
+          setPingingIds((prev) => {
+            if (!prev[res.profile_id]) return prev
+            const next = { ...prev }
+            delete next[res.profile_id]
+            return next
+          })
+          if (res.success && res.latency_ms !== null) {
+            setProfiles((prev) =>
+              prev.map((p) => (p.id === res.profile_id ? { ...p, latency: res.latency_ms } : p)),
+            )
+          }
         } else if (evt.name === 'profiles.ping_all_complete') {
           setIsPingingAll(false)
+          setPingingIds({})
         }
       })
 
@@ -394,25 +408,39 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const pingProfile = useCallback(async (profileId: string): Promise<PingResultEvent | null> => {
+    setPingingIds((prev) => ({ ...prev, [profileId]: true }))
     try {
       const res = await backendCall<PingResultEvent>('profiles.ping', { profile_id: profileId }, 20000)
       setPingResults((prev) => ({ ...prev, [profileId]: res }))
+      if (res.success && res.latency_ms !== null) {
+        setProfiles((prev) =>
+          prev.map((p) => (p.id === profileId ? { ...p, latency: res.latency_ms } : p)),
+        )
+      }
       return res
     } catch {
       return null
+    } finally {
+      setPingingIds((prev) => {
+        const next = { ...prev }
+        delete next[profileId]
+        return next
+      })
     }
   }, [])
 
   const pingAllProfiles = useCallback(async () => {
     setIsPingingAll(true)
+    setPingingIds(Object.fromEntries(profiles.map((p) => [p.id, true])))
     try {
       await backendCall('profiles.ping_all')
     } catch (err) {
       setIsPingingAll(false)
+      setPingingIds({})
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Ping failed'
       toast.error({ title: 'Latency test failed', description: msg })
     }
-  }, [])
+  }, [profiles])
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings> & { startup_enabled?: boolean }) => {
@@ -471,6 +499,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       statsHistory,
       profiles,
       pingResults,
+      pingingIds,
       isPingingAll,
       subscriptions,
       chains,
@@ -507,6 +536,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       statsHistory,
       profiles,
       pingResults,
+      pingingIds,
       isPingingAll,
       subscriptions,
       chains,

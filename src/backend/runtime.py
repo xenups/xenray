@@ -126,18 +126,68 @@ class BackendRuntime:
         raw_city = str(profile.get("city") or "").strip()
         full_city = translate_city(raw_city) if raw_city else ""
 
+        protocol = str(profile.get("protocol") or "").strip()
+        server = str(profile.get("server") or "").strip()
+        port = profile.get("port")
+
+        config = profile.get("config")
+        if isinstance(config, dict) and (not protocol or not server):
+            for outbound in config.get("outbounds", []) or []:
+                if not isinstance(outbound, dict):
+                    continue
+                ob_proto = str(outbound.get("protocol") or "").strip()
+                if ob_proto in (
+                    "vless",
+                    "vmess",
+                    "trojan",
+                    "shadowsocks",
+                    "hysteria2",
+                    "wireguard",
+                    "socks",
+                    "http",
+                ):
+                    if not protocol:
+                        protocol = ob_proto
+                    ob_settings = outbound.get("settings") or {}
+                    if not server and isinstance(ob_settings, dict):
+                        vnext = ob_settings.get("vnext")
+                        servers = ob_settings.get("servers")
+                        peers = ob_settings.get("peers")
+                        target = None
+                        if isinstance(vnext, list) and vnext:
+                            target = vnext[0]
+                        elif isinstance(servers, list) and servers:
+                            target = servers[0]
+                        elif isinstance(peers, list) and peers:
+                            endpoint = str(peers[0].get("endpoint") or "")
+                            if ":" in endpoint:
+                                server, _, port_str = endpoint.rpartition(":")
+                                if port is None and port_str.isdigit():
+                                    port = int(port_str)
+                        if isinstance(target, dict):
+                            server = str(target.get("address") or "").strip()
+                            if port is None and target.get("port") is not None:
+                                port = target.get("port")
+                    break
+
+        latency = profile.get("latency")
+        if latency is None:
+            latency = profile.get("last_latency_val")
+        if latency is None and isinstance(profile.get("ping"), (int, float)):
+            latency = profile.get("ping")
+
         return {
             "id": profile.get("id"),
             "name": profile.get("name", "Unnamed"),
-            "protocol": profile.get("protocol", ""),
-            "server": profile.get("server", ""),
-            "port": profile.get("port"),
+            "protocol": protocol,
+            "server": server,
+            "port": port,
             "country": full_country,
             "country_code": raw_code,
             "city": full_city,
             "subscription_id": profile.get("subscription_id"),
             "is_chain": bool(profile.get("is_chain", False)),
-            "latency": profile.get("latency"),
+            "latency": latency,
         }
 
     def write_temp_config_for_profile(self, profile: dict[str, Any]) -> str:

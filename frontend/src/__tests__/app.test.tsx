@@ -179,6 +179,8 @@ describe('XenRay Desktop App', () => {
             }
           case 'profiles.inspect':
             return { profile_id: 'p1', details: { protocol: 'vless' } }
+          case 'profiles.share':
+            return { profile_id: 'p1', link: 'vless://11111111-1111-1111-1111-111111111111@de.example.com:443#Frankfurt%20Edge' }
           case 'routing.update':
             return { rules: { direct: ['domain:example.com'], proxy: [], block: [] }, toggles: { bypass_lan: true }, routing_country: 'ir', direct_country: 'ir' }
           case 'dns.update':
@@ -285,14 +287,13 @@ describe('XenRay Desktop App', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'Actions Frankfurt Edge' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect Frankfurt Edge' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Share Frankfurt Edge' }))
     await waitFor(() =>
       expect(mockInvoke).toHaveBeenCalledWith(
         'backend_call',
-        expect.objectContaining({ method: 'profiles.inspect', payload: { profile_id: 'p1' } }),
+        expect.objectContaining({ method: 'profiles.share', payload: { profile_id: 'p1' } }),
       ),
     )
-    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add server' }))
     fireEvent.input(screen.getByPlaceholderText('vless://... or vmess://...'), {

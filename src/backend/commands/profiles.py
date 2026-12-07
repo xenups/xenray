@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from typing import Any
 
@@ -104,6 +105,53 @@ def handle_select(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str,
     return {"selected_profile_id": profile_id, "profile": runtime._serialize_profile(profile)}
 
 
+def _persist_profile_ping(
+    runtime: BackendRuntime,
+    profile_id: str,
+    latency_ms: int | None,
+    country_data: Any,
+) -> None:
+    """Persist last measured latency and country metadata onto the stored profile."""
+    if not profile_id:
+        return
+    updates: dict[str, Any] = {}
+    if latency_ms is not None:
+        updates["latency"] = latency_ms
+        updates["last_latency_val"] = latency_ms
+    if isinstance(country_data, dict):
+        if country_data.get("country_code"):
+            updates["country_code"] = str(country_data["country_code"]).lower()
+        if country_data.get("country"):
+            updates["country"] = str(country_data["country"])
+        if country_data.get("city"):
+            updates["city"] = str(country_data["city"])
+    if not updates:
+        return
+
+    try:
+        prof = runtime.app_context.profiles.get_by_id(profile_id)
+        if prof:
+            prof.update(updates)
+            runtime.app_context.profiles.update(prof)
+            return
+    except Exception:
+        pass
+
+    try:
+        for sub in runtime.app_context.subscriptions.load_all():
+            changed = False
+            for item in sub.get("profiles", []):
+                if item.get("id") == profile_id:
+                    item.update(updates)
+                    changed = True
+                    break
+            if changed:
+                runtime.app_context.subscriptions.update(sub)
+                return
+    except Exception:
+        pass
+
+
 def handle_ping(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, Any]:
     profile_id = payload.get("profile_id") or runtime.app_context.settings.get_last_selected_profile_id()
     if not profile_id:
@@ -119,6 +167,7 @@ def handle_ping(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, A
         digits = "".join(ch for ch in result_str if ch.isdigit())
         if digits:
             latency_ms = int(digits)
+    _persist_profile_ping(runtime, profile_id, latency_ms if success else None, country_data)
     return {
         "profile_id": profile_id,
         "success": success,
@@ -137,10 +186,13 @@ def handle_ping_all(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[st
             digits = "".join(ch for ch in result if ch.isdigit())
             if digits:
                 latency_ms = int(digits)
+        pid = profile.get("id")
+        if pid:
+            _persist_profile_ping(runtime, str(pid), latency_ms if success else None, country_data)
         runtime.writer.send_event(
             "profiles.ping_result",
             {
-                "profile_id": profile.get("id"),
+                "profile_id": pid,
                 "success": success,
                 "result": result,
                 "latency_ms": latency_ms,
@@ -172,6 +224,23 @@ def handle_inspect(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str
     return {"profile_id": profile_id, "details": details}
 
 
+def handle_share(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, Any]:
+    profile_id = payload.get("profile_id")
+    if not profile_id:
+        raise ProtocolError(ERR_VALIDATION, "profile_id is required")
+    profile = runtime.app_context.get_profile_by_id(profile_id)
+    if not profile:
+        raise ProtocolError(ERR_NOT_FOUND, f"Profile '{profile_id}' not found")
+    link = ""
+    try:
+        link = LinkParser.generate_link(profile.get("config", {}), profile.get("name", "server")) or ""
+    except Exception:
+        link = ""
+    if not link:
+        link = json.dumps(profile.get("config", {}), indent=2)
+    return {"profile_id": profile_id, "link": link}
+
+
 COMMANDS = {
     "profiles.list": handle_list,
     "profiles.get": handle_get,
@@ -182,4 +251,5 @@ COMMANDS = {
     "profiles.ping": handle_ping,
     "profiles.ping_all": handle_ping_all,
     "profiles.inspect": handle_inspect,
+    "profiles.share": handle_share,
 }
