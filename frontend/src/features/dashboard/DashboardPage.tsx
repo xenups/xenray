@@ -56,8 +56,16 @@ export function DashboardPage() {
     }
   }
 
+  const auraGradient = isConnected
+    ? 'radial-gradient(circle, rgba(168,85,247,0.48) 0%, rgba(124,58,237,0.28) 45%, rgba(11,8,19,0) 72%)'
+    : isDegraded
+      ? 'radial-gradient(circle, rgba(244,63,94,0.42) 0%, rgba(245,158,11,0.2) 45%, rgba(11,8,19,0) 72%)'
+      : isBusy
+        ? 'radial-gradient(circle, rgba(245,158,11,0.38) 0%, rgba(139,92,246,0.22) 45%, rgba(11,8,19,0) 72%)'
+        : 'radial-gradient(circle, rgba(109,40,217,0.18) 0%, rgba(11,8,19,0) 68%)'
+
   return (
-    <div className="relative flex h-full flex-col items-center justify-center px-6 pb-2 select-none">
+    <div className="relative flex h-full flex-col items-center justify-center px-6 pt-4 select-none">
       {backendError && (
         <div className="absolute inset-x-6 top-2 z-20 flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/60 px-3 py-2 text-xs text-rose-200">
           <div className="flex items-center gap-2 truncate">
@@ -70,62 +78,32 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Animated Rim Halo + Clear Liquid Glass Hero Button */}
+      {/* Continuous Seamless Aura + Clear Liquid Glass Hero Button */}
       <div className="relative flex items-center justify-center">
-        {/* Outer soft ambient glow (masked hollow in center so glass button stays dark & translucent) */}
         <div
           aria-hidden
-          className={`pointer-events-none absolute size-64 rounded-full blur-2xl transition-opacity duration-700 ${
-            isConnected
-              ? 'animate-xenray-breathe bg-purple-600/45 opacity-100'
-              : isDegraded
-                ? 'animate-xenray-breathe bg-rose-500/35 opacity-90'
-                : isBusy
-                  ? 'animate-xenray-breathe bg-amber-500/35 opacity-90'
-                  : 'bg-violet-900/20 opacity-50'
+          className={`pointer-events-none absolute size-[310px] rounded-full transition-all duration-700 ${
+            isConnected || isBusy || isDegraded ? 'animate-xenray-breathe' : ''
           }`}
-          style={{
-            WebkitMaskImage: 'radial-gradient(circle, transparent 42%, black 56%, transparent 72%)',
-            maskImage: 'radial-gradient(circle, transparent 42%, black 56%, transparent 72%)',
-          }}
+          style={{ background: auraGradient }}
         />
 
-        {/* Rotating conic aura strictly on the outer rim (center is transparent) */}
-        {(isConnected || isBusy || isDegraded) && (
-          <div
-            aria-hidden
-            className={`pointer-events-none absolute size-[208px] rounded-full blur-md ${
-              isBusy ? 'animate-xenray-spin-fast' : 'animate-xenray-spin'
-            }`}
-            style={{
-              background: isConnected
-                ? 'conic-gradient(from 0deg, rgba(168,85,247,0.85), rgba(34,211,238,0.65), rgba(109,40,217,0.9), rgba(168,85,247,0.85))'
-                : isDegraded
-                  ? 'conic-gradient(from 0deg, rgba(244,63,94,0.75), rgba(245,158,11,0.6), rgba(244,63,94,0.75))'
-                  : 'conic-gradient(from 0deg, rgba(245,158,11,0.8), rgba(168,85,247,0.65), rgba(245,158,11,0.8))',
-              WebkitMaskImage: 'radial-gradient(circle, transparent 43%, black 49%, transparent 64%)',
-              maskImage: 'radial-gradient(circle, transparent 43%, black 49%, transparent 64%)',
-            }}
-          />
-        )}
-
-        {/* Clear GlassButton: stays genuinely glassy & translucent in every state */}
         <div className="relative z-10 flex items-center justify-center">
           <GlassButton
             size="xl"
             material="clear"
-            tint={0.22}
+            tint={isConnected ? 0.2 : isBusy ? 0.25 : 0.32}
             aria-label={isConnected || isDegraded ? 'Disconnect' : 'Connect'}
             disabled={!backendReady || (!activeProfile && !isConnected && !isDegraded)}
             onClick={handlePrimaryAction}
             className={`!size-44 !rounded-full !px-0 text-white transition-shadow duration-500 ${
               isConnected
-                ? 'shadow-[0_0_40px_rgba(168,85,247,0.35)]'
+                ? 'shadow-[0_0_50px_rgba(168,85,247,0.45)]'
                 : isDegraded
-                  ? 'shadow-[0_0_35px_rgba(244,63,94,0.3)]'
+                  ? 'shadow-[0_0_40px_rgba(244,63,94,0.4)]'
                   : isBusy
-                    ? 'shadow-[0_0_30px_rgba(245,158,11,0.25)]'
-                    : 'shadow-[0_0_20px_rgba(109,40,217,0.15)]'
+                    ? 'shadow-[0_0_35px_rgba(245,158,11,0.35)]'
+                    : 'shadow-[0_0_24px_rgba(109,40,217,0.18)]'
             }`}
           >
             <div className={`flex max-w-[140px] flex-col items-center justify-center gap-1 ${isConnected || isDegraded ? '-translate-y-2.5' : ''}`}>
@@ -134,20 +112,23 @@ export function DashboardPage() {
             </div>
           </GlassButton>
 
-          {/* Uptime tightly below Connected without triggering GlassSwap */}
+          {/* data-glass-skip prevents WebGL2 dom-snapshot from ghosting previous timer digits */}
           {(isConnected || isDegraded) && (
-            <span className="pointer-events-none absolute top-[calc(50%+24px)] z-20 font-mono text-[11px] font-medium tracking-wider text-white/80 tabular-nums">
+            <span
+              data-glass-skip=""
+              className="pointer-events-none absolute top-[calc(50%+22px)] z-20 font-mono text-[11px] font-medium tracking-wider text-white/85 tabular-nums"
+            >
               {formatUptime(connection.uptime_seconds)}
             </span>
           )}
         </div>
       </div>
 
-      {/* Config Name & Location — never overwritten by connection.step */}
+      {/* Config Name & Location — lower with clean breathing room */}
       <button
         type="button"
         onClick={() => setActivePage('servers')}
-        className="relative z-10 mt-6 flex w-full max-w-md cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-2 transition-colors hover:bg-white/[0.04]"
+        className="relative z-10 mt-10 flex w-full max-w-md cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-2 transition-colors hover:bg-white/[0.04]"
       >
         <span className="w-full truncate text-center text-2xl font-semibold tracking-normal text-white">
           {activeProfile ? activeProfile.name : 'Select a Server'}
