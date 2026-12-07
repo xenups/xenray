@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { FileUp, Gauge, Globe, ListFilter, MoreVertical, Play, Plus, Search, Share2, Trash2 } from 'lucide-react'
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import {
   GlassDialog,
   GlassDialogContent,
@@ -39,6 +39,7 @@ function CountryFlag({ code }: { code?: string }) {
 }
 
 type SortMode = 'name' | 'latency'
+type AddTab = 'link' | 'subscription' | 'raw'
 
 export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') => void }) {
   const {
@@ -61,8 +62,10 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
   const sortMode: SortMode = settings?.sort_mode === 'latency' ? 'latency' : 'name'
   const [query, setQuery] = useState('')
   const [addOpen, setAddOpen] = useState(false)
+  const [addTab, setAddTab] = useState<AddTab>('link')
   const [linkInput, setLinkInput] = useState('')
-  const [nameInput, setNameInput] = useState('')
+  const [subNameInput, setSubNameInput] = useState('')
+  const [subUrlInput, setSubUrlInput] = useState('')
   const [manualConfigInput, setManualConfigInput] = useState('')
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [justSelectedId, setJustSelectedId] = useState<string | null>(null)
@@ -112,21 +115,39 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
 
   const handleAddProfile = async () => {
     try {
-      if (linkInput.trim()) {
-        await backendCall('profiles.add', { link: linkInput.trim(), name: nameInput.trim() }, 60000)
-      } else if (manualConfigInput.trim()) {
-        const parsed = JSON.parse(manualConfigInput) as Record<string, unknown>
-        await backendCall('profiles.add', { config: parsed, name: nameInput.trim() || 'Manual Config' })
+      if (addTab === 'link') {
+        if (!linkInput.trim()) {
+          toast.error({ title: t('add_dialog.link_required', 'Share link is required') })
+          return
+        }
+        await backendCall('profiles.add', { link: linkInput.trim() }, 60000)
+        toast.success({ title: t('add_dialog.added', 'Server added') })
+      } else if (addTab === 'subscription') {
+        if (!subUrlInput.trim()) {
+          toast.error({ title: t('subscriptions.url_required', 'Subscription URL is required') })
+          return
+        }
+        await backendCall(
+          'subscriptions.import',
+          { name: subNameInput.trim() || 'Subscription', url: subUrlInput.trim() },
+          60000,
+        )
+        toast.success({ title: t('subscriptions.imported', 'Subscription imported') })
       } else {
-        toast.error({ title: 'Input required', description: 'Paste a proxy link or JSON config.' })
-        return
+        if (!manualConfigInput.trim()) {
+          toast.error({ title: t('add_dialog.json_required', 'Raw JSON config is required') })
+          return
+        }
+        const parsed = JSON.parse(manualConfigInput) as Record<string, unknown>
+        await backendCall('profiles.add', { config: parsed, name: 'Manual Config' })
+        toast.success({ title: t('add_dialog.added', 'Server added') })
       }
       setLinkInput('')
-      setNameInput('')
+      setSubNameInput('')
+      setSubUrlInput('')
       setManualConfigInput('')
       setAddOpen(false)
       await Promise.all([refreshProfiles(), refreshSubscriptions()])
-      toast.success({ title: 'Server added' })
     } catch (err) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Failed to add server'
       toast.error({ title: 'Import failed', description: msg })
@@ -396,45 +417,77 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
         </div>
       </div>
 
-      {/* Add Server Dialog */}
+      {/* Add Server Dialog — 3 compact tabs: Share Link, Subscription, Raw */}
       <GlassDialog open={addOpen} onOpenChange={setAddOpen}>
-        <GlassDialogContent className="max-w-md p-5">
+        <GlassDialogContent className="max-w-sm p-5">
           <GlassDialogTitle className="text-base font-semibold text-white">
             {t('add_dialog.title', 'Add Server')}
           </GlassDialogTitle>
-          <GlassDialogDescription className="mt-1 text-xs text-zinc-400">
-            {t('add_dialog.link_label', 'Paste a VLESS, VMess, Trojan, Shadowsocks, or Hysteria2 link, or raw JSON config.')}
+          <GlassDialogDescription className="mt-0.5 text-[11px] text-zinc-400">
+            {t('add_dialog.subtitle', 'Import a share link, subscription URL, or raw JSON config')}
           </GlassDialogDescription>
 
-          <div className="mt-3.5 space-y-2.5">
-            <GlassInput
-              size="md"
-              value={nameInput}
-              onValueChange={setNameInput}
-              placeholder={t('add_dialog.name_label', 'Optional profile name')}
-              className="w-full"
-            />
-            <GlassInput
-              size="md"
-              value={linkInput}
-              onValueChange={setLinkInput}
-              placeholder="vless://... or vmess://..."
-              className="w-full"
-            />
-            <textarea
-              value={manualConfigInput}
-              onChange={(e) => setManualConfigInput(e.target.value)}
-              placeholder={t('add_dialog.json_placeholder', 'Or paste raw Xray JSON config...')}
-              rows={3}
-              className="w-full rounded-xl border border-white/12 bg-black/40 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
+          <div className="mt-3">
+            <GlassTabs<AddTab>
+              aria-label="Add config mode"
+              value={addTab}
+              onValueChange={setAddTab}
+              size="sm"
+              highlightClassName="bg-purple-600/80"
+              options={[
+                { value: 'link', label: t('add_dialog.tab_link', 'Share Link') },
+                { value: 'subscription', label: t('add_dialog.tab_sub', 'Subscription') },
+                { value: 'raw', label: t('add_dialog.tab_raw', 'Raw') },
+              ]}
             />
           </div>
 
+          <div key={addTab} className="animate-xenray-page mt-3 space-y-2.5">
+            {addTab === 'link' && (
+              <GlassInput
+                size="md"
+                value={linkInput}
+                onValueChange={setLinkInput}
+                placeholder="vless://... or vmess://..."
+                className="w-full"
+              />
+            )}
+
+            {addTab === 'subscription' && (
+              <>
+                <GlassInput
+                  size="md"
+                  value={subNameInput}
+                  onValueChange={setSubNameInput}
+                  placeholder={t('subscriptions.name_placeholder', 'Subscription name')}
+                  className="w-full"
+                />
+                <GlassInput
+                  size="md"
+                  value={subUrlInput}
+                  onValueChange={setSubUrlInput}
+                  placeholder="https://example.com/sub"
+                  className="w-full"
+                />
+              </>
+            )}
+
+            {addTab === 'raw' && (
+              <textarea
+                value={manualConfigInput}
+                onChange={(e) => setManualConfigInput(e.target.value)}
+                placeholder={t('add_dialog.json_placeholder', 'Paste raw Xray JSON config...')}
+                rows={5}
+                className="w-full rounded-xl border border-white/12 bg-black/40 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
+              />
+            )}
+          </div>
+
           <div className="mt-4 flex justify-end gap-2">
-            <GlassButton size="md" onClick={() => setAddOpen(false)}>
+            <GlassButton size="sm" onClick={() => setAddOpen(false)}>
               {t('add_dialog.cancel', 'Cancel')}
             </GlassButton>
-            <GlassButton size="md" material="tinted" className="bg-purple-600 text-white" onClick={() => void handleAddProfile()}>
+            <GlassButton size="sm" material="tinted" className="bg-purple-600 text-white" onClick={() => void handleAddProfile()}>
               {t('settings.save', 'Save')}
             </GlassButton>
           </div>
