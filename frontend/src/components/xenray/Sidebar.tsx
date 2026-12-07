@@ -48,17 +48,15 @@ export function Sidebar() {
               value={item.id}
               aria-label={label}
               title={label}
-              className={`relative flex size-10 cursor-pointer items-center justify-center rounded-xl transition-colors duration-200 outline-none [[data-glass-moving]_&]:transition-none select-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
-                selected
-                  ? 'text-white [[data-glass-traveling]_&]:text-zinc-400'
-                  : 'text-zinc-400 hover:text-zinc-100'
+              className={`relative flex size-10 cursor-pointer items-center justify-center rounded-xl transition-colors duration-200 outline-none select-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+                selected ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               {selected && (
                 <span
                   aria-hidden
                   data-glass-highlight=""
-                  className="pointer-events-none absolute inset-0 rounded-xl bg-purple-600/45 ring-1 ring-purple-400/40 [[data-glass-moving]_&]:opacity-0"
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-purple-600/35 ring-1 ring-purple-400/35 transition-opacity duration-200 [[data-glass-moving]_&]:opacity-40"
                 />
               )}
               <span className="relative z-20 flex items-center justify-center">
