@@ -144,13 +144,13 @@ export function DashboardPage() {
       <button
         type="button"
         onClick={() => setActivePage('servers')}
-        className="relative z-10 mt-10 flex w-full max-w-md cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-2 transition-colors hover:bg-white/[0.04]"
+        className="group relative z-10 mt-10 flex w-full max-w-md cursor-pointer flex-col items-center gap-1 px-4 py-2 outline-none"
       >
-        <span className="w-full truncate text-center text-2xl font-semibold tracking-normal text-white">
+        <span className="w-full truncate text-center text-[28px] font-light tracking-normal text-white/95 transition-all duration-300 group-hover:text-white group-hover:[text-shadow:0_0_20px_rgba(192,132,252,0.8),0_0_8px_rgba(255,255,255,0.45)]">
           {activeProfile ? activeProfile.name : t('server_list.no_server', 'Select a Server')}
         </span>
         {activeProfile && (
-          <span className="text-[13px] font-normal text-zinc-400">
+          <span className="text-[13px] font-normal text-zinc-400 transition-colors duration-300 group-hover:text-zinc-300">
             {[activeProfile.country || activeProfile.country_code?.toUpperCase(), activeProfile.city]
               .filter(Boolean)
               .join(', ') || activeProfile.protocol.toUpperCase()}
