@@ -77,21 +77,23 @@ impl SidecarManager {
             }
         }
 
-        // Check for bundled sidecar executable next to the Tauri binary
-        if let Ok(exe_path) = std::env::current_exe() {
-            if let Some(exe_dir) = exe_path.parent() {
-                let sidecar_name = if cfg!(windows) {
-                    "xenray-backend.exe"
-                } else {
-                    "xenray-backend"
-                };
-                let candidate = exe_dir.join(sidecar_name);
-                if candidate.exists() {
-                    return (
-                        candidate.to_string_lossy().to_string(),
-                        vec![],
-                        Some(exe_dir.to_path_buf()),
-                    );
+        // Check for bundled sidecar executable next to the Tauri binary (release builds)
+        if !cfg!(debug_assertions) {
+            if let Ok(exe_path) = std::env::current_exe() {
+                if let Some(exe_dir) = exe_path.parent() {
+                    let sidecar_name = if cfg!(windows) {
+                        "xenray-backend.exe"
+                    } else {
+                        "xenray-backend"
+                    };
+                    let candidate = exe_dir.join(sidecar_name);
+                    if candidate.exists() {
+                        return (
+                            candidate.to_string_lossy().to_string(),
+                            vec![],
+                            Some(exe_dir.to_path_buf()),
+                        );
+                    }
                 }
             }
         }
