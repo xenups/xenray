@@ -38,13 +38,15 @@ export function DashboardPage() {
     ? 'Connected'
     : isDegraded
       ? 'Degraded'
-      : connection.state === 'connecting'
-        ? 'Connecting...'
-        : connection.state === 'disconnecting'
-          ? 'Disconnecting...'
-          : connection.state === 'reconnecting'
-            ? 'Reconnecting...'
-            : 'Disconnected'
+      : connection.step
+        ? connection.step
+        : connection.state === 'connecting'
+          ? 'Connecting...'
+          : connection.state === 'disconnecting'
+            ? 'Disconnecting...'
+            : connection.state === 'reconnecting'
+              ? 'Reconnecting...'
+              : 'Disconnected'
 
   const handlePrimaryAction = () => {
     if (isConnected || isDegraded || connection.state === 'connecting' || connection.state === 'reconnecting') {
@@ -68,88 +70,90 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Animated Aura + Pure Liquid Glass Hero Button */}
+      {/* Animated Rim Halo + Clear Liquid Glass Hero Button */}
       <div className="relative flex items-center justify-center">
-        {/* Breathing outer ambient glow */}
+        {/* Outer soft ambient glow (masked hollow in center so glass button stays dark & translucent) */}
         <div
           aria-hidden
-          className={`pointer-events-none absolute size-64 rounded-full blur-[52px] transition-colors duration-700 ${
+          className={`pointer-events-none absolute size-64 rounded-full blur-2xl transition-opacity duration-700 ${
             isConnected
-              ? 'animate-xenray-breathe bg-purple-600/45'
+              ? 'animate-xenray-breathe bg-purple-600/45 opacity-100'
               : isDegraded
-                ? 'animate-xenray-breathe bg-rose-500/35'
+                ? 'animate-xenray-breathe bg-rose-500/35 opacity-90'
                 : isBusy
-                  ? 'animate-xenray-breathe bg-amber-500/35'
-                  : 'bg-violet-900/20 opacity-60'
+                  ? 'animate-xenray-breathe bg-amber-500/35 opacity-90'
+                  : 'bg-violet-900/20 opacity-50'
           }`}
+          style={{
+            WebkitMaskImage: 'radial-gradient(circle, transparent 42%, black 56%, transparent 72%)',
+            maskImage: 'radial-gradient(circle, transparent 42%, black 56%, transparent 72%)',
+          }}
         />
 
-        {/* Rotating conic energy aura behind the clear glass lens */}
+        {/* Rotating conic aura strictly on the outer rim (center is transparent) */}
         {(isConnected || isBusy || isDegraded) && (
           <div
             aria-hidden
-            className={`pointer-events-none absolute size-[196px] rounded-full blur-xl ${
+            className={`pointer-events-none absolute size-[208px] rounded-full blur-md ${
               isBusy ? 'animate-xenray-spin-fast' : 'animate-xenray-spin'
             }`}
             style={{
               background: isConnected
-                ? 'conic-gradient(from 0deg, rgba(168,85,247,0.75), rgba(34,211,238,0.5), rgba(109,40,217,0.8), rgba(168,85,247,0.75))'
+                ? 'conic-gradient(from 0deg, rgba(168,85,247,0.85), rgba(34,211,238,0.65), rgba(109,40,217,0.9), rgba(168,85,247,0.85))'
                 : isDegraded
-                  ? 'conic-gradient(from 0deg, rgba(244,63,94,0.65), rgba(245,158,11,0.5), rgba(244,63,94,0.65))'
-                  : 'conic-gradient(from 0deg, rgba(245,158,11,0.7), rgba(168,85,247,0.55), rgba(245,158,11,0.7))',
+                  ? 'conic-gradient(from 0deg, rgba(244,63,94,0.75), rgba(245,158,11,0.6), rgba(244,63,94,0.75))'
+                  : 'conic-gradient(from 0deg, rgba(245,158,11,0.8), rgba(168,85,247,0.65), rgba(245,158,11,0.8))',
+              WebkitMaskImage: 'radial-gradient(circle, transparent 43%, black 49%, transparent 64%)',
+              maskImage: 'radial-gradient(circle, transparent 43%, black 49%, transparent 64%)',
             }}
           />
         )}
 
-        {/* Clear GlassButton: preserves WebGL2 glass refraction in all states */}
+        {/* Clear GlassButton: stays genuinely glassy & translucent in every state */}
         <div className="relative z-10 flex items-center justify-center">
           <GlassButton
             size="xl"
             material="clear"
-            tint={isConnected ? 0.16 : isBusy ? 0.24 : 0.35}
+            tint={0.22}
             aria-label={isConnected || isDegraded ? 'Disconnect' : 'Connect'}
             disabled={!backendReady || (!activeProfile && !isConnected && !isDegraded)}
             onClick={handlePrimaryAction}
             className={`!size-44 !rounded-full !px-0 text-white transition-shadow duration-500 ${
               isConnected
-                ? 'shadow-[0_0_55px_rgba(168,85,247,0.45)]'
+                ? 'shadow-[0_0_40px_rgba(168,85,247,0.35)]'
                 : isDegraded
-                  ? 'shadow-[0_0_40px_rgba(244,63,94,0.4)]'
+                  ? 'shadow-[0_0_35px_rgba(244,63,94,0.3)]'
                   : isBusy
-                    ? 'shadow-[0_0_35px_rgba(245,158,11,0.35)]'
-                    : 'shadow-[0_0_24px_rgba(109,40,217,0.18)]'
+                    ? 'shadow-[0_0_30px_rgba(245,158,11,0.25)]'
+                    : 'shadow-[0_0_20px_rgba(109,40,217,0.15)]'
             }`}
           >
-            <div className={`flex flex-col items-center justify-center gap-1 ${isConnected || isDegraded ? '-translate-y-2.5' : ''}`}>
+            <div className={`flex max-w-[140px] flex-col items-center justify-center gap-1 ${isConnected || isDegraded ? '-translate-y-2.5' : ''}`}>
               <Power className="size-10 stroke-[2.2]" />
-              <span className="text-sm font-semibold tracking-tight">{statusLabel}</span>
+              <span className="truncate text-center text-[13px] font-semibold tracking-tight">{statusLabel}</span>
             </div>
           </GlassButton>
 
-          {/* Uptime positioned tightly below Connected without triggering GlassSwap */}
+          {/* Uptime tightly below Connected without triggering GlassSwap */}
           {(isConnected || isDegraded) && (
-            <span className="pointer-events-none absolute top-[calc(50%+24px)] z-20 font-mono text-[11px] font-medium tracking-wider text-white/85 tabular-nums">
+            <span className="pointer-events-none absolute top-[calc(50%+24px)] z-20 font-mono text-[11px] font-medium tracking-wider text-white/80 tabular-nums">
               {formatUptime(connection.uptime_seconds)}
             </span>
           )}
         </div>
       </div>
 
-      {/* Wide, bold Server Name & Location */}
+      {/* Config Name & Location — never overwritten by connection.step */}
       <button
         type="button"
         onClick={() => setActivePage('servers')}
         className="relative z-10 mt-6 flex w-full max-w-md cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-2 transition-colors hover:bg-white/[0.04]"
       >
-        <span className="w-full truncate text-center text-[28px] font-extrabold tracking-wide text-white">
-          {connection.step
-            ? connection.step
-            : activeProfile
-              ? activeProfile.name
-              : 'Select a Server'}
+        <span className="w-full truncate text-center text-2xl font-semibold tracking-normal text-white">
+          {activeProfile ? activeProfile.name : 'Select a Server'}
         </span>
         {activeProfile && (
-          <span className="text-sm font-normal text-zinc-400">
+          <span className="text-[13px] font-normal text-zinc-400">
             {[activeProfile.country || activeProfile.country_code?.toUpperCase(), activeProfile.city]
               .filter(Boolean)
               .join(', ') || activeProfile.protocol.toUpperCase()}

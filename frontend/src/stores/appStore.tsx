@@ -90,6 +90,15 @@ const DEFAULT_CONNECTION: ConnectionSnapshot = {
   step: '',
 }
 
+function parseSpeedToBps(label?: string): number {
+  if (!label) return 0
+  const match = /^([\d.]+)\s*(B|KB|MB|GB)\/s$/i.exec(label.trim())
+  if (!match) return 0
+  const val = parseFloat(match[1])
+  const unit = match[2].toUpperCase()
+  const mult = unit === 'GB' ? 1024 ** 3 : unit === 'MB' ? 1024 ** 2 : unit === 'KB' ? 1024 : 1
+  return Number.isFinite(val) ? val * mult : 0
+}
 const DEFAULT_STATS: NetworkStats = {
   download_speed: '0 B/s',
   upload_speed: '0 B/s',
@@ -260,12 +269,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             setConnection((prev) => ({ ...prev, uptime_seconds: s.uptime_seconds ?? prev.uptime_seconds }))
           }
           setStatsHistory((prev) => {
+            const down = typeof s.download_bps === 'number' ? s.download_bps : parseSpeedToBps(s.download_speed)
+            const up = typeof s.upload_bps === 'number' ? s.upload_bps : parseSpeedToBps(s.upload_speed)
             const next = [
               ...prev,
               {
                 timestamp: Date.now(),
-                downloadBps: Number(s.download_bps ?? 0),
-                uploadBps: Number(s.upload_bps ?? 0),
+                downloadBps: down,
+                uploadBps: up,
               },
             ]
             return next.length > 60 ? next.slice(next.length - 60) : next

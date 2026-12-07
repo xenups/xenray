@@ -61,6 +61,8 @@ def _stats_worker(stats_queue: queue.Queue, stop_event: threading.Event):
                         {
                             "download_speed": download_fmt,
                             "upload_speed": upload_fmt,
+                            "download_bps": download_bps,
+                            "upload_bps": upload_bps,
                             "total_bps": total_bps,
                         }
                     )
@@ -143,6 +145,8 @@ class NetworkStatsService:
             self._cached_stats = {
                 "download_speed": "0 B/s",
                 "upload_speed": "0 B/s",
+                "download_bps": 0.0,
+                "upload_bps": 0.0,
                 "total_bps": 0.0,
             }
             logger.debug("[NetworkStats] Stopped monitoring")
