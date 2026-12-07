@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Radio } from 'lucide-react'
+import { GlassSwap } from '@/components/liquid-glass'
 import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 
@@ -116,9 +117,11 @@ export function StatisticsPage() {
           <div className="text-[11px] text-zinc-400">Statistics</div>
           <h1 className="text-base font-bold tracking-wide text-white">NETWORK TRAFFIC</h1>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-purple-500/35 bg-purple-950/35 px-3 py-1 text-xs font-semibold text-white">
+        <div className="flex items-center gap-2 rounded-full border border-purple-500/35 bg-purple-950/35 px-3 py-1 text-xs font-semibold text-white tabular-nums">
           <Radio className="size-3.5 text-cyan-400" />
-          <span>{totalSpeedLabel}</span>
+          <span className="relative inline-flex items-center">
+            <GlassSwap>{totalSpeedLabel}</GlassSwap>
+          </span>
         </div>
       </header>
 
@@ -130,8 +133,12 @@ export function StatisticsPage() {
             </span>
             <span>Download</span>
           </div>
-          <div className="mt-2 font-mono text-sm font-bold text-white">{stats.download_speed}</div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">Session: {stats.total_download ?? '0 B'}</div>
+          <div className="relative mt-2 font-mono text-sm font-bold text-white tabular-nums">
+            <GlassSwap>{stats.download_speed}</GlassSwap>
+          </div>
+          <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+            Session: <span className="relative inline-flex"><GlassSwap>{stats.total_download ?? '0 B'}</GlassSwap></span>
+          </div>
         </div>
 
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
@@ -141,8 +148,12 @@ export function StatisticsPage() {
             </span>
             <span>Upload</span>
           </div>
-          <div className="mt-2 font-mono text-sm font-bold text-white">{stats.upload_speed}</div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">Session: {stats.total_upload ?? '0 B'}</div>
+          <div className="relative mt-2 font-mono text-sm font-bold text-white tabular-nums">
+            <GlassSwap>{stats.upload_speed}</GlassSwap>
+          </div>
+          <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+            Session: <span className="relative inline-flex"><GlassSwap>{stats.total_upload ?? '0 B'}</GlassSwap></span>
+          </div>
         </div>
 
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
@@ -152,10 +163,12 @@ export function StatisticsPage() {
             </span>
             <span>Total</span>
           </div>
-          <div className="mt-2 font-mono text-sm font-bold text-cyan-400">
-            {stats.total_traffic ?? stats.total_download ?? '0 B'}
+          <div className="relative mt-2 font-mono text-sm font-bold text-cyan-400 tabular-nums">
+            <GlassSwap>{stats.total_traffic ?? stats.total_download ?? '0 B'}</GlassSwap>
           </div>
-          <div className="mt-0.5 text-[11px] text-zinc-500">Up: {stats.total_upload ?? '0 B'}</div>
+          <div className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
+            Up: <span className="relative inline-flex"><GlassSwap>{stats.total_upload ?? '0 B'}</GlassSwap></span>
+          </div>
         </div>
       </div>
 
