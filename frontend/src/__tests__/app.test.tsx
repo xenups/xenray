@@ -24,8 +24,11 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
   open: vi.fn().mockResolvedValue(null),
 }))
 
+const mockReadText = vi.fn().mockResolvedValue('')
+
 vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({
   writeText: vi.fn().mockResolvedValue(undefined),
+  readText: (...args: unknown[]) => mockReadText(...args),
 }))
 
 describe('XenRay Desktop App', () => {
@@ -33,6 +36,9 @@ describe('XenRay Desktop App', () => {
     vi.clearAllMocks()
     if (!Element.prototype.getAnimations) {
       Element.prototype.getAnimations = () => []
+    }
+    if (!globalThis.CSS || typeof globalThis.CSS.supports !== 'function') {
+      ;(globalThis as unknown as { CSS: { supports: () => boolean } }).CSS = { supports: () => false }
     }
     if (!globalThis.ResizeObserver) {
       globalThis.ResizeObserver = class {
@@ -295,13 +301,66 @@ describe('XenRay Desktop App', () => {
       ),
     )
 
+    // Tab 1: Share Link + Paste button
     fireEvent.click(screen.getByRole('button', { name: 'Add server' }))
-    fireEvent.input(screen.getByPlaceholderText('vless://... or vmess://...'), {
-      target: { value: 'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#Demo' },
-    })
+    mockReadText.mockResolvedValueOnce('vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#Demo')
+    fireEvent.click(screen.getByRole('button', { name: 'Paste share link' }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('vless://... or vmess://...')).toHaveValue(
+        'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#Demo',
+      ),
+    )
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() =>
-      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'profiles.add' })),
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'backend_call',
+        expect.objectContaining({
+          method: 'profiles.add',
+          payload: { link: 'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#Demo' },
+        }),
+      ),
+    )
+
+    // Tab 2: Subscription + Paste buttons
+    fireEvent.click(screen.getByRole('button', { name: 'Add server' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Subscription' }))
+    mockReadText.mockResolvedValueOnce('My Sub')
+    fireEvent.click(screen.getByRole('button', { name: 'Paste subscription name' }))
+    mockReadText.mockResolvedValueOnce('https://example.com/sub-tab')
+    fireEvent.click(screen.getByRole('button', { name: 'Paste subscription URL' }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('https://example.com/sub')).toHaveValue('https://example.com/sub-tab'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'backend_call',
+        expect.objectContaining({
+          method: 'subscriptions.import',
+          payload: { name: 'My Sub', url: 'https://example.com/sub-tab' },
+        }),
+      ),
+    )
+
+    // Tab 3: Raw JSON + Paste button
+    fireEvent.click(screen.getByRole('button', { name: 'Add server' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Raw' }))
+    mockReadText.mockResolvedValueOnce('{"outbounds":[{"protocol":"freedom"}]}')
+    fireEvent.click(screen.getByRole('button', { name: 'Paste raw JSON' }))
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText('Paste raw Xray JSON config...')).toHaveValue(
+        '{"outbounds":[{"protocol":"freedom"}]}',
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'backend_call',
+        expect.objectContaining({
+          method: 'profiles.add',
+          payload: { config: { outbounds: [{ protocol: 'freedom' }] }, name: 'Manual Config' },
+        }),
+      ),
     )
 
     // 2. Subscriptions: import

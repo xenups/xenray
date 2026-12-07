@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { FileUp, Gauge, Globe, ListFilter, MoreVertical, Play, Plus, Search, Share2, Trash2 } from 'lucide-react'
+import { ClipboardPaste, FileUp, Gauge, Globe, ListFilter, MoreVertical, Play, Plus, Search, Share2, Trash2 } from 'lucide-react'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -112,6 +112,21 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     })
     return list
   }, [profiles, query, sortMode, pingResults])
+
+  const pasteFromClipboard = async (setter: (value: string) => void) => {
+    try {
+      const text = isTauriRuntime()
+        ? await readText()
+        : navigator.clipboard
+          ? await navigator.clipboard.readText()
+          : ''
+      if (text) {
+        setter(text)
+      }
+    } catch {
+      toast.error({ title: t('common.clipboard_error', 'Unable to read clipboard') })
+    }
+  }
 
   const handleAddProfile = async () => {
     try {
@@ -442,7 +457,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
             />
           </div>
 
-          <div key={addTab} className="animate-xenray-page mt-3 space-y-2.5">
+          <div key={addTab} className="animate-xenray-page mt-3 h-[132px] space-y-2.5">
             {addTab === 'link' && (
               <GlassInput
                 size="md"
@@ -450,6 +465,17 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                 onValueChange={setLinkInput}
                 placeholder="vless://... or vmess://..."
                 className="w-full"
+                end={
+                  <button
+                    type="button"
+                    aria-label="Paste share link"
+                    title={t('common.paste', 'Paste')}
+                    onClick={() => void pasteFromClipboard(setLinkInput)}
+                    className="flex size-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    <ClipboardPaste className="size-3.5" />
+                  </button>
+                }
               />
             )}
 
@@ -461,6 +487,17 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                   onValueChange={setSubNameInput}
                   placeholder={t('subscriptions.name_placeholder', 'Subscription name')}
                   className="w-full"
+                  end={
+                    <button
+                      type="button"
+                      aria-label="Paste subscription name"
+                      title={t('common.paste', 'Paste')}
+                      onClick={() => void pasteFromClipboard(setSubNameInput)}
+                      className="flex size-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                      <ClipboardPaste className="size-3.5" />
+                    </button>
+                  }
                 />
                 <GlassInput
                   size="md"
@@ -468,18 +505,39 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                   onValueChange={setSubUrlInput}
                   placeholder="https://example.com/sub"
                   className="w-full"
+                  end={
+                    <button
+                      type="button"
+                      aria-label="Paste subscription URL"
+                      title={t('common.paste', 'Paste')}
+                      onClick={() => void pasteFromClipboard(setSubUrlInput)}
+                      className="flex size-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+                    >
+                      <ClipboardPaste className="size-3.5" />
+                    </button>
+                  }
                 />
               </>
             )}
 
             {addTab === 'raw' && (
-              <textarea
-                value={manualConfigInput}
-                onChange={(e) => setManualConfigInput(e.target.value)}
-                placeholder={t('add_dialog.json_placeholder', 'Paste raw Xray JSON config...')}
-                rows={5}
-                className="w-full rounded-xl border border-white/12 bg-black/40 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
-              />
+              <div className="relative h-full">
+                <textarea
+                  value={manualConfigInput}
+                  onChange={(e) => setManualConfigInput(e.target.value)}
+                  placeholder={t('add_dialog.json_placeholder', 'Paste raw Xray JSON config...')}
+                  className="h-full w-full resize-none rounded-xl border border-white/12 bg-black/40 p-2.5 pe-9 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
+                />
+                <button
+                  type="button"
+                  aria-label="Paste raw JSON"
+                  title={t('common.paste', 'Paste')}
+                  onClick={() => void pasteFromClipboard(setManualConfigInput)}
+                  className="absolute end-2 top-2 flex size-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/[0.06] text-zinc-300 transition-colors hover:bg-white/15 hover:text-white"
+                >
+                  <ClipboardPaste className="size-3.5" />
+                </button>
+              </div>
             )}
           </div>
 
