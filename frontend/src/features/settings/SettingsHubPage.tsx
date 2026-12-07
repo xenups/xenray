@@ -65,41 +65,36 @@ export function SettingsHubPage() {
   return (
     <div className="h-full overflow-y-auto px-5 pb-5 pt-2">
       {/* Routing & Anti-Leak Bento Card (matches original XenRay Settings) */}
-      <section className="mb-4 rounded-xl border border-white/[0.06] bg-white/[0.03] p-4">
-        <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          Routing & Anti-Leak
-        </div>
-        <div className="space-y-1.5">
-          <button
-            type="button"
-            onClick={() => setView('routing')}
-            className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.02] px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06]"
-          >
-            <div className="flex items-center gap-3">
-              <Route className="size-4 text-purple-400" />
-              <div>
-                <div className="text-sm font-medium text-white">Custom Routing Rules</div>
-                <div className="text-xs text-zinc-400">Configure domain, IP, and country routing rules</div>
-              </div>
+      <section className="mb-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
+        <button
+          type="button"
+          onClick={() => setView('routing')}
+          className="flex w-full cursor-pointer items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
+        >
+          <div className="flex items-center gap-3">
+            <Route className="size-4 text-purple-400" />
+            <div>
+              <div className="text-[13px] font-medium text-white">Custom Routing Rules</div>
+              <div className="text-[11px] text-zinc-500">Configure domain, IP, and country routing rules</div>
             </div>
-            <ChevronRight className="size-4 text-zinc-500" />
-          </button>
+          </div>
+          <ChevronRight className="size-4 text-zinc-500" />
+        </button>
 
-          <button
-            type="button"
-            onClick={() => setView('dns')}
-            className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.02] px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06]"
-          >
-            <div className="flex items-center gap-3">
-              <Globe className="size-4 text-purple-400" />
-              <div>
-                <div className="text-sm font-medium text-white">DNS Management</div>
-                <div className="text-xs text-zinc-400">Configure custom DNS servers and resolution</div>
-              </div>
+        <button
+          type="button"
+          onClick={() => setView('dns')}
+          className="flex w-full cursor-pointer items-center justify-between px-4 py-2.5 text-left transition-colors hover:bg-white/[0.04]"
+        >
+          <div className="flex items-center gap-3">
+            <Globe className="size-4 text-purple-400" />
+            <div>
+              <div className="text-[13px] font-medium text-white">DNS Management</div>
+              <div className="text-[11px] text-zinc-500">Configure custom DNS servers and resolution</div>
             </div>
-            <ChevronRight className="size-4 text-zinc-500" />
-          </button>
-        </div>
+          </div>
+          <ChevronRight className="size-4 text-zinc-500" />
+        </button>
       </section>
 
       <SettingsPage embedded />
