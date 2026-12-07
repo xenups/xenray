@@ -86,6 +86,25 @@ body {
   will-change: transform;
 }
 
+@keyframes xenray-card-select {
+  0% {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.75), 0 0 32px rgba(168, 85, 247, 0.55);
+  }
+  45% {
+    transform: scale(1.012);
+    box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.25), 0 0 36px rgba(168, 85, 247, 0.45);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 24px rgba(168, 85, 247, 0.16);
+  }
+}
+
+.animate-xenray-select {
+  animation: xenray-card-select 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

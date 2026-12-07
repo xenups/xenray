@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { FileUp, Gauge, Globe, ListFilter, MoreVertical, Play, Plus, Search, Share2, Trash2 } from 'lucide-react'
@@ -65,6 +65,27 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
   const [nameInput, setNameInput] = useState('')
   const [manualConfigInput, setManualConfigInput] = useState('')
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
+  const [justSelectedId, setJustSelectedId] = useState<string | null>(null)
+  const selectAnimTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (selectAnimTimerRef.current !== null) {
+        window.clearTimeout(selectAnimTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleCardSelect = (profileId: string) => {
+    setJustSelectedId(profileId)
+    if (selectAnimTimerRef.current !== null) {
+      window.clearTimeout(selectAnimTimerRef.current)
+    }
+    selectAnimTimerRef.current = window.setTimeout(() => {
+      setJustSelectedId(null)
+    }, 550)
+    void selectProfile(profileId)
+  }
 
   const filteredProfiles = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -256,20 +277,21 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
             ].filter(Boolean)
 
             const isPinging = Boolean(pingingIds[p.id])
+            const isJustSelected = justSelectedId === p.id
 
             return (
               <div
                 key={p.id}
-                onClick={() => void selectProfile(p.id)}
+                onClick={() => handleCardSelect(p.id)}
                 onDoubleClick={() => void connect(p.id, connection.mode)}
-                className={`group relative cursor-pointer rounded-xl p-[1.5px] transition-all ${
+                className={`group relative cursor-pointer rounded-xl p-[1.5px] transition-all duration-200 ${
                   openMenuId === p.id ? 'z-30' : 'z-0'
-                } ${
+                } ${isJustSelected ? 'animate-xenray-select' : ''} ${
                   isPinging
                     ? 'shadow-[0_0_18px_rgba(0,242,254,0.22)]'
                     : selected
-                      ? 'bg-purple-500/50 shadow-[0_0_24px_rgba(168,85,247,0.16)]'
-                      : 'bg-white/[0.06] hover:bg-white/[0.16]'
+                      ? 'bg-purple-500/55 shadow-[0_0_24px_rgba(168,85,247,0.22)] hover:bg-purple-400/75 hover:shadow-[0_0_28px_rgba(168,85,247,0.36)]'
+                      : 'bg-white/[0.06] hover:bg-purple-400/45 hover:shadow-[0_0_24px_rgba(168,85,247,0.28)]'
                 }`}
               >
                 {isPinging && (

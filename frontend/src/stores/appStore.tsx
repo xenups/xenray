@@ -167,6 +167,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const settingsRef = useRef<AppSettings | null>(null)
   settingsRef.current = settings
+  const connectionRef = useRef<ConnectionSnapshot>(DEFAULT_CONNECTION)
+  connectionRef.current = connection
 
   const notifyUser = useCallback(async (title: string, body: string) => {
     if (!isTauriRuntime()) return
@@ -397,6 +399,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const selectProfile = useCallback(async (profileId: string) => {
+    const prevConn = connectionRef.current
+    const shouldReconnect =
+      prevConn.selected_profile_id !== profileId &&
+      (prevConn.is_connected ||
+        prevConn.state === 'connected' ||
+        prevConn.state === 'degraded' ||
+        prevConn.state === 'connecting' ||
+        prevConn.state === 'reconnecting')
     try {
       const res = await backendCall<{ selected_profile_id: string; profile: ProfileSummary }>('profiles.select', {
         profile_id: profileId,
@@ -406,6 +416,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         selected_profile_id: res.selected_profile_id,
         selected_profile: res.profile,
       }))
+      if (shouldReconnect) {
+        await backendCall('connection.reconnect', { profile_id: profileId })
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Select failed'
       toast.error({ title: 'Profile selection failed', description: msg })
