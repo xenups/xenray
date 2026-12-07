@@ -249,7 +249,7 @@ describe('XenRay Desktop App', () => {
     for (const [role, btn, heading] of [
       ['radio', 'SNI Spoof', 'SNI Spoofing'],
       ['radio', 'Logs', 'Logs'],
-      ['button', 'LAN Sharing', 'LAN Sharing'],
+      ['button', 'LAN Sharing', 'LAN Proxy Sharing'],
     ] as const) {
       fireEvent.click(screen.getByRole(role, { name: btn }))
       await waitFor(() => {
@@ -367,8 +367,7 @@ describe('XenRay Desktop App', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'LAN Sharing' }))
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'LAN Sharing' })).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'LAN Proxy Sharing' })).toBeInTheDocument())
     await waitFor(() =>
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'lan.get_status' })),
     )
