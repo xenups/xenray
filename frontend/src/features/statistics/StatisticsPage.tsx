@@ -35,7 +35,7 @@ const BUFFER_LEN = VISIBLE_STEPS + 3
 const STEP_MS = 450 // slow, calm horizontal pace (~12.6s across the chart) while rendering at 60fps
 
 export function StatisticsPage() {
-  const { stats, statsHistory } = useAppStore()
+  const { stats, statsHistory, t } = useAppStore()
   const uid = useId().replace(/:/g, '')
 
   const targetDownRef = useRef(0)
@@ -122,10 +122,9 @@ export function StatisticsPage() {
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto px-5 pb-4 pt-2">
       <header className="flex items-center justify-between">
-        <div>
-          <div className="text-[11px] text-zinc-400">Statistics</div>
-          <h1 className="text-base font-bold tracking-wide text-white">NETWORK TRAFFIC</h1>
-        </div>
+        <h1 className="text-base font-bold tracking-wide text-white">
+          {t('statistics.network_traffic', 'NETWORK TRAFFIC')}
+        </h1>
         <div className="flex items-center gap-2 rounded-full border border-purple-500/35 bg-purple-950/35 px-3 py-1 text-xs font-semibold text-white tabular-nums">
           <Radio className="size-3.5 text-cyan-400" />
           <span className="relative inline-flex items-center">
@@ -140,7 +139,7 @@ export function StatisticsPage() {
             <span className="flex size-6 items-center justify-center rounded-full bg-purple-500/20 text-purple-400">
               <ArrowDownLeft className="size-3.5" />
             </span>
-            <span>Download</span>
+            <span>{t('statistics.download', 'Download')}</span>
           </div>
           <div className="relative mt-2 font-mono text-sm font-bold text-white tabular-nums">
             <GlassSwap>{stats.download_speed}</GlassSwap>
@@ -155,7 +154,7 @@ export function StatisticsPage() {
             <span className="flex size-6 items-center justify-center rounded-full bg-cyan-500/20 text-cyan-400">
               <ArrowUpRight className="size-3.5" />
             </span>
-            <span>Upload</span>
+            <span>{t('statistics.upload', 'Upload')}</span>
           </div>
           <div className="relative mt-2 font-mono text-sm font-bold text-white tabular-nums">
             <GlassSwap>{stats.upload_speed}</GlassSwap>
@@ -170,7 +169,7 @@ export function StatisticsPage() {
             <span className="flex size-6 items-center justify-center rounded-full bg-violet-500/20 text-violet-400">
               <ArrowUpDown className="size-3.5" />
             </span>
-            <span>Total</span>
+            <span>{t('statistics.total', 'Total')}</span>
           </div>
           <div className="relative mt-2 font-mono text-sm font-bold text-cyan-400 tabular-nums">
             <GlassSwap>{stats.total_traffic ?? stats.total_download ?? '0 B'}</GlassSwap>

@@ -27,6 +27,7 @@ export function ServersPage() {
     pingAllProfiles,
     refreshProfiles,
     connect,
+    t,
   } = useAppStore()
 
   const [query, setQuery] = useState('')
@@ -133,7 +134,7 @@ export function ServersPage() {
           size="sm"
           value={query}
           onValueChange={setQuery}
-          placeholder={`Search ${profiles.length} servers...`}
+          placeholder={`${t('server_list.search', 'Search')} (${profiles.length})...`}
           start={<Search className="text-zinc-400" />}
           className="min-w-0 flex-1"
         />
@@ -142,9 +143,9 @@ export function ServersPage() {
           type="button"
           onClick={() => setSortMode((m) => (m === 'name' ? 'latency' : 'name'))}
           className="h-8 shrink-0 cursor-pointer rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/[0.08]"
-          title="Toggle sort order"
+          title={t('server_list.sort', 'Toggle sort order')}
         >
-          Sort: {sortMode === 'name' ? 'Name' : 'Ping'}
+          {t('server_list.sort_label', 'Sort')}: {sortMode === 'name' ? t('server_list.sort_name', 'Name') : t('server_list.sort_ping', 'Ping')}
         </button>
 
         <GlassButton
@@ -171,7 +172,7 @@ export function ServersPage() {
           iconPosition="start"
           onClick={() => setAddOpen(true)}
         >
-          Add
+          {t('add_dialog.add', 'Add')}
         </GlassButton>
       </div>
 
@@ -179,7 +180,7 @@ export function ServersPage() {
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
         {filteredProfiles.length === 0 ? (
           <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] text-xs text-zinc-500">
-            No servers found. Click Add to import a link or config.
+            {t('server_list.no_server', 'No servers found. Click Add to import a link or config.')}
           </div>
         ) : (
           filteredProfiles.map((p) => {
@@ -283,9 +284,11 @@ export function ServersPage() {
       {/* Add Server Dialog */}
       <GlassDialog open={addOpen} onOpenChange={setAddOpen}>
         <GlassDialogContent className="max-w-md p-5">
-          <GlassDialogTitle className="text-base font-semibold text-white">Add Server</GlassDialogTitle>
+          <GlassDialogTitle className="text-base font-semibold text-white">
+            {t('add_dialog.title', 'Add Server')}
+          </GlassDialogTitle>
           <GlassDialogDescription className="mt-1 text-xs text-zinc-400">
-            Paste a VLESS, VMess, Trojan, Shadowsocks, or Hysteria2 link, or raw JSON config.
+            {t('add_dialog.link_label', 'Paste a VLESS, VMess, Trojan, Shadowsocks, or Hysteria2 link, or raw JSON config.')}
           </GlassDialogDescription>
 
           <div className="mt-3.5 space-y-2.5">
@@ -293,7 +296,7 @@ export function ServersPage() {
               size="md"
               value={nameInput}
               onValueChange={setNameInput}
-              placeholder="Optional profile name"
+              placeholder={t('add_dialog.name_label', 'Optional profile name')}
               className="w-full"
             />
             <GlassInput
@@ -306,7 +309,7 @@ export function ServersPage() {
             <textarea
               value={manualConfigInput}
               onChange={(e) => setManualConfigInput(e.target.value)}
-              placeholder="Or paste raw Xray JSON config..."
+              placeholder={t('add_dialog.json_placeholder', 'Or paste raw Xray JSON config...')}
               rows={3}
               className="w-full rounded-xl border border-white/12 bg-black/40 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
             />
@@ -314,10 +317,10 @@ export function ServersPage() {
 
           <div className="mt-4 flex justify-end gap-2">
             <GlassButton size="md" onClick={() => setAddOpen(false)}>
-              Cancel
+              {t('add_dialog.cancel', 'Cancel')}
             </GlassButton>
             <GlassButton size="md" material="tinted" className="bg-purple-600 text-white" onClick={() => void handleAddProfile()}>
-              Save
+              {t('settings.save', 'Save')}
             </GlassButton>
           </div>
         </GlassDialogContent>
@@ -327,14 +330,14 @@ export function ServersPage() {
       <GlassDialog open={inspectProfile !== null} onOpenChange={(o) => !o && setInspectProfile(null)}>
         <GlassDialogContent className="max-w-md p-5">
           <GlassDialogTitle className="text-base font-semibold text-white">
-            {inspectProfile?.name ?? 'Server Details'}
+            {inspectProfile?.name ?? t('server_list.details', 'Server Details')}
           </GlassDialogTitle>
           <pre className="mt-3 max-h-60 overflow-auto rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-[11px] text-zinc-300">
             {JSON.stringify(inspectDetails ?? { loading: true }, null, 2)}
           </pre>
           <div className="mt-3 flex justify-end">
             <GlassButton size="sm" onClick={() => setInspectProfile(null)}>
-              Close
+              {t('close_dialog.cancel', 'Close')}
             </GlassButton>
           </div>
         </GlassDialogContent>

@@ -8,7 +8,7 @@ import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 
 export function ChainsPage() {
-  const { chains, profiles, connection, refreshChains, refreshProfiles, connect } = useAppStore()
+  const { chains, profiles, connection, refreshChains, refreshProfiles, connect, t } = useAppStore()
   const [name, setName] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
 
@@ -47,8 +47,8 @@ export function ChainsPage() {
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
       <header>
-        <h1 className="text-lg font-semibold text-white">Chain Builder</h1>
-        <p className="text-xs text-zinc-400">Combine multiple hops into a single proxy chain</p>
+        <h1 className="text-lg font-semibold text-white">{t('chain.title', 'Chain Builder')}</h1>
+        <p className="text-xs text-zinc-400">{t('chain.subtitle', 'Combine multiple hops into a single proxy chain')}</p>
       </header>
 
       <section className="space-y-3 rounded-2xl border border-white/10 bg-[#12121b]/90 p-4">
@@ -57,7 +57,7 @@ export function ChainsPage() {
             size="md"
             value={name}
             onValueChange={setName}
-            placeholder="Chain name (e.g. Entry → Exit)"
+            placeholder={t('chain.name_label', 'Chain name (e.g. Entry → Exit)')}
             className="w-72"
           />
           <GlassButton
@@ -68,7 +68,7 @@ export function ChainsPage() {
             iconPosition="start"
             onClick={() => void handleCreate()}
           >
-            Create Chain ({selectedIds.length} hops)
+            {t('chain.create', 'Create Chain')} ({selectedIds.length} {t('chain.hops', 'hops')})
           </GlassButton>
         </div>
 
@@ -93,7 +93,7 @@ export function ChainsPage() {
       <div className="space-y-2">
         {chains.length === 0 ? (
           <div className="flex h-36 items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-zinc-500">
-            No proxy chains configured yet.
+            {t('chain.empty', 'No proxy chains configured yet.')}
           </div>
         ) : (
           chains.map((chain) => (
@@ -112,7 +112,7 @@ export function ChainsPage() {
                   className="bg-violet-600/80 text-white"
                   onClick={() => void connect(chain.id, connection.mode)}
                 >
-                  Connect
+                  {t('app.connect', 'Connect')}
                 </GlassButton>
                 <GlassButton
                   size="sm"

@@ -4,6 +4,7 @@ import { GlassButton } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall } from '@/services/ipc'
+import { useAppStore } from '@/stores/appStore'
 
 interface DnsEntry {
   address: string
@@ -34,6 +35,7 @@ function normalizeDnsEntry(raw: unknown): DnsEntry {
 }
 
 export function DnsPage() {
+  const { t } = useAppStore()
   const [servers, setServers] = useState<DnsEntry[]>([])
   const [newServer, setNewServer] = useState('')
 
@@ -67,8 +69,8 @@ export function DnsPage() {
     <div className="flex h-full flex-col gap-3 overflow-y-auto px-5 pb-8 pt-3">
       <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-base font-semibold text-white">DNS</h1>
-          <p className="text-xs text-zinc-400">Upstream DNS resolvers</p>
+          <h1 className="text-base font-semibold text-white">{t('dns.title', 'DNS')}</h1>
+          <p className="text-xs text-zinc-400">{t('dns.subtitle', 'Upstream DNS resolvers')}</p>
         </div>
         <GlassButton
           size="sm"
@@ -78,7 +80,7 @@ export function DnsPage() {
           iconPosition="start"
           onClick={() => void saveServers(servers)}
         >
-          Save DNS
+          {t('settings.save', 'Save DNS')}
         </GlassButton>
       </header>
 
@@ -91,7 +93,7 @@ export function DnsPage() {
           className="min-w-[200px] flex-1"
         />
         <GlassButton size="sm" icon={<Plus />} iconPosition="start" onClick={() => addServer(newServer)}>
-          Add
+          {t('dns.add', 'Add')}
         </GlassButton>
         {PRESET_DNS.map((preset) => (
           <GlassButton key={preset.address} size="sm" onClick={() => addServer(preset.address, preset.protocol)}>
@@ -103,7 +105,7 @@ export function DnsPage() {
       <div className="space-y-1.5">
         {servers.length === 0 ? (
           <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">
-            No custom DNS servers configured.
+            {t('dns.empty', 'No custom DNS servers configured.')}
           </div>
         ) : (
           servers.map((srv, idx) => (

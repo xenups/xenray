@@ -7,7 +7,7 @@ import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 
 export function SubscriptionsPage() {
-  const { subscriptions, refreshSubscriptions, refreshProfiles } = useAppStore()
+  const { subscriptions, refreshSubscriptions, refreshProfiles, t } = useAppStore()
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,8 +64,8 @@ export function SubscriptionsPage() {
     <div className="flex h-full flex-col gap-4 p-6">
       <header className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-white">Subscriptions</h1>
-          <p className="text-xs text-zinc-400">Import and refresh remote server lists</p>
+          <h1 className="text-lg font-semibold text-white">{t('nav.subscriptions', 'Subscriptions')}</h1>
+          <p className="text-xs text-zinc-400">{t('subscriptions.subtitle', 'Import and refresh remote server lists')}</p>
         </div>
         <GlassButton
           size="md"
@@ -74,7 +74,7 @@ export function SubscriptionsPage() {
           iconPosition="start"
           onClick={() => void handleUpdate()}
         >
-          Update All
+          {t('subscriptions.update_all', 'Update All')}
         </GlassButton>
       </header>
 
@@ -83,7 +83,7 @@ export function SubscriptionsPage() {
           size="md"
           value={name}
           onValueChange={setName}
-          placeholder="Subscription name"
+          placeholder={t('subscriptions.name_placeholder', 'Subscription name')}
           className="w-48"
         />
         <GlassInput
@@ -102,14 +102,14 @@ export function SubscriptionsPage() {
           iconPosition="start"
           onClick={() => void handleImport()}
         >
-          Import
+          {t('subscriptions.import', 'Import')}
         </GlassButton>
       </section>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {subscriptions.length === 0 ? (
           <div className="flex h-48 items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-zinc-500">
-            No subscriptions added yet.
+            {t('subscriptions.empty', 'No subscriptions added yet.')}
           </div>
         ) : (
           subscriptions.map((sub) => (
@@ -130,7 +130,7 @@ export function SubscriptionsPage() {
                   iconPosition="start"
                   onClick={() => void handleUpdate(sub.id)}
                 >
-                  Refresh
+                  {t('lan.refresh', 'Refresh')}
                 </GlassButton>
                 <GlassButton
                   size="sm"

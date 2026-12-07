@@ -5,11 +5,13 @@ import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall } from '@/services/ipc'
+import { useAppStore } from '@/stores/appStore'
 import type { RoutingState } from '@/types/ipc'
 
 type RuleBucket = 'direct' | 'proxy' | 'block'
 
 export function RoutingPage() {
+  const { t } = useAppStore()
   const [routing, setRouting] = useState<RoutingState | null>(null)
   const [activeBucket, setActiveBucket] = useState<RuleBucket>('direct')
   const [newRule, setNewRule] = useState('')
@@ -43,7 +45,7 @@ export function RoutingPage() {
   }
 
   if (!routing) {
-    return <div className="p-5 text-xs text-zinc-400">Loading routing rules...</div>
+    return <div className="p-5 text-xs text-zinc-400">{t('routing.loading', 'Loading routing rules...')}</div>
   }
 
   const rawList = routing.rules?.[activeBucket]
@@ -68,8 +70,8 @@ export function RoutingPage() {
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto px-5 pb-8 pt-3">
       <header>
-        <h1 className="text-base font-semibold text-white">Routing</h1>
-        <p className="text-xs text-zinc-400">Traffic bypass, ad-blocking, and custom domain/IP rules</p>
+        <h1 className="text-base font-semibold text-white">{t('routing.title', 'Routing')}</h1>
+        <p className="text-xs text-zinc-400">{t('routing.subtitle', 'Traffic bypass, ad-blocking, and custom domain/IP rules')}</p>
       </header>
 
       <section className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
@@ -97,12 +99,12 @@ export function RoutingPage() {
             size="sm"
             highlightClassName="bg-purple-600/85"
             options={[
-              { value: 'direct', label: 'Direct' },
-              { value: 'proxy', label: 'Proxy' },
-              { value: 'block', label: 'Block' },
+              { value: 'direct', label: t('routing.direct', 'Direct') },
+              { value: 'proxy', label: t('routing.proxy', 'Proxy') },
+              { value: 'block', label: t('routing.block', 'Block') },
             ]}
           />
-          <span className="text-[11px] text-zinc-500">{currentItems.length} rules</span>
+          <span className="text-[11px] text-zinc-500">{currentItems.length} {t('routing.rules_count', 'rules')}</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -114,14 +116,14 @@ export function RoutingPage() {
             className="min-w-0 flex-1"
           />
           <GlassButton size="sm" material="tinted" className="bg-purple-600 text-white" icon={<Plus />} iconPosition="start" onClick={handleAddRule}>
-            Add
+            {t('routing.add', 'Add')}
           </GlassButton>
         </div>
 
         <div className="min-h-[100px] flex-1 space-y-1 overflow-y-auto">
           {currentItems.length === 0 ? (
             <div className="flex h-24 items-center justify-center text-xs text-zinc-500">
-              No {activeBucket} rules configured.
+              {t('routing.empty', 'No rules configured.')}
             </div>
           ) : (
             currentItems.map((item) => (

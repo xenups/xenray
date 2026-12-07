@@ -14,14 +14,14 @@ interface UpdateCheckResult {
 }
 
 export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
-  const { settings, appVersion, updateSettings, reducedEffects, setReducedEffects, webgl2Supported } = useAppStore()
+  const { settings, appVersion, updateSettings, reducedEffects, setReducedEffects, webgl2Supported, t } = useAppStore()
   const [proxyPort, setProxyPort] = useState(String(settings?.proxy_port ?? 10808))
   const [httpPort, setHttpPort] = useState(String(settings?.http_port ?? 10809))
   const [updates, setUpdates] = useState<UpdateCheckResult | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
 
   if (!settings) {
-    return <div className="p-5 text-xs text-zinc-400">Loading settings...</div>
+    return <div className="p-5 text-xs text-zinc-400">{t('settings.loading', 'Loading settings...')}</div>
   }
 
   const handleSavePorts = async () => {
@@ -29,7 +29,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
       proxy_port: Number(proxyPort) || 10808,
       http_port: Number(httpPort) || 10809,
     })
-    toast.success({ title: 'Ports saved' })
+    toast.success({ title: t('settings.ports_saved', 'Ports saved') })
   }
 
   const handleCheckUpdates = async () => {
@@ -62,8 +62,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
       <section className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Connection Mode</div>
-            <div className="text-[11px] text-zinc-500">System Proxy or full-device TUN VPN</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.connection_mode', 'Connection Mode')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.connection_mode_desc', 'System Proxy or full-device TUN VPN')}</div>
           </div>
           <GlassTabs<ConnectionMode>
             aria-label="Connection mode"
@@ -72,16 +72,16 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             size="sm"
             highlightClassName="bg-purple-600/85"
             options={[
-              { value: 'proxy', label: 'Proxy' },
-              { value: 'vpn', label: 'VPN' },
+              { value: 'proxy', label: t('settings.proxy', 'Proxy') },
+              { value: 'vpn', label: t('settings.vpn', 'VPN') },
             ]}
           />
         </div>
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">TUN Engine</div>
-            <div className="text-[11px] text-zinc-500">Virtual interface driver for VPN mode</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.tun_engine', 'TUN Engine')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.tun_engine_desc', 'Virtual interface driver for VPN mode')}</div>
           </div>
           <GlassTabs<string>
             aria-label="TUN engine"
@@ -98,8 +98,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Direct Country Bypass</div>
-            <div className="text-[11px] text-zinc-500">Bypass proxy for specified country traffic</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.direct_country', 'Direct Country Bypass')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.direct_country_desc', 'Bypass proxy for specified country traffic')}</div>
           </div>
           <select
             aria-label="Direct Country"
@@ -110,17 +110,17 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             }}
             className="h-8 cursor-pointer rounded-lg border border-white/10 bg-[#141022] px-2.5 text-xs text-white outline-none focus:border-purple-500/60"
           >
-            <option value="none">None</option>
-            <option value="ir">Iran (ir)</option>
-            <option value="cn">China (cn)</option>
-            <option value="ru">Russia (ru)</option>
+            <option value="none">{t('countries.none', 'None')}</option>
+            <option value="ir">{t('countries.ir', 'Iran (ir)')}</option>
+            <option value="cn">{t('countries.cn', 'China (cn)')}</option>
+            <option value="ru">{t('countries.ru', 'Russia (ru)')}</option>
           </select>
         </div>
 
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Local Ports</div>
-            <div className="text-[11px] text-zinc-500">SOCKS5 & HTTP inbound ports</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.local_ports', 'Local Ports')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.local_ports_desc', 'SOCKS5 & HTTP inbound ports')}</div>
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -145,7 +145,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
               iconPosition="start"
               onClick={() => void handleSavePorts()}
             >
-              Save
+              {t('settings.save', 'Save')}
             </GlassButton>
           </div>
         </div>
@@ -155,8 +155,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
       <section className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Language</div>
-            <div className="text-[11px] text-zinc-500">Interface localization</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.language', 'Language')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.language_desc', 'Interface localization')}</div>
           </div>
           <select
             aria-label="Language"
@@ -173,8 +173,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Auto Reconnect</div>
-            <div className="text-[11px] text-zinc-500">Recover dropped connections automatically</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.auto_reconnect', 'Auto Reconnect')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.auto_reconnect_desc', 'Recover dropped connections automatically')}</div>
           </div>
           <Switch
             checked={settings.auto_reconnect_enabled}
@@ -188,8 +188,8 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Minimize to Tray on Close</div>
-            <div className="text-[11px] text-zinc-500">Keep VPN active when closing window</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.minimize_to_tray', 'Minimize to Tray on Close')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.minimize_to_tray_desc', 'Keep VPN active when closing window')}</div>
           </div>
           <Switch
             checked={settings.remember_close_choice}
@@ -203,9 +203,9 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Reduced Glass Effects</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.reduced_effects', 'Reduced Glass Effects')}</div>
             <div className="text-[11px] text-zinc-500">
-              WebGL2 {webgl2Supported ? 'active' : 'unavailable (CSS fallback)'}
+              WebGL2 {webgl2Supported ? t('settings.webgl_active', 'active') : t('settings.webgl_fallback', 'unavailable (CSS fallback)')}
             </div>
           </div>
           <Switch
@@ -223,7 +223,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
       <section className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-4 py-3">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[13px] font-medium text-white">Updates & Core Binaries</div>
+            <div className="text-[13px] font-medium text-white">{t('settings.updates', 'Updates & Core Binaries')}</div>
             <div className="text-[11px] text-zinc-500">XenRay v{appVersion}</div>
           </div>
           <GlassButton
@@ -235,7 +235,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             iconPosition="start"
             onClick={() => void handleCheckUpdates()}
           >
-            Check
+            {t('settings.check_updates', 'Check')}
           </GlassButton>
         </div>
 

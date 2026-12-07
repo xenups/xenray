@@ -150,7 +150,7 @@ describe('XenRay Desktop App', () => {
     expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
 
     // Navigate to Servers and verify profiles render
-    fireEvent.click(screen.getByRole('button', { name: 'Servers' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Servers' }))
     await waitFor(() => {
       expect(screen.getByText('Frankfurt Edge')).toBeInTheDocument()
       expect(screen.getByText('Tokyo Relay')).toBeInTheDocument()
@@ -167,7 +167,7 @@ describe('XenRay Desktop App', () => {
     })
 
     // Navigate to Settings and verify Routing & DNS inside Settings
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Settings' }))
     await waitFor(() => {
       expect(screen.getByText('Custom Routing Rules')).toBeInTheDocument()
       expect(screen.getByText('DNS Management')).toBeInTheDocument()
@@ -183,16 +183,16 @@ describe('XenRay Desktop App', () => {
     })
 
     // Navigate to remaining sidebar pages
-    fireEvent.click(screen.getByRole('button', { name: 'Statistics' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Statistics' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'NETWORK TRAFFIC' })).toBeInTheDocument()
     })
-    for (const [btn, heading] of [
-      ['SNI Spoof', 'SNI Spoofing'],
-      ['Logs', 'Logs'],
-      ['LAN Sharing', 'LAN Sharing'],
+    for (const [role, btn, heading] of [
+      ['radio', 'SNI Spoof', 'SNI Spoofing'],
+      ['radio', 'Logs', 'Logs'],
+      ['button', 'LAN Sharing', 'LAN Sharing'],
     ] as const) {
-      fireEvent.click(screen.getByRole('button', { name: btn }))
+      fireEvent.click(screen.getByRole(role, { name: btn }))
       await waitFor(() => {
         expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
       })

@@ -1,56 +1,77 @@
+import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import { BarChart3, LayoutGrid, Network, Server, Settings, Terminal, Wifi } from 'lucide-react'
+import { GlassLens } from '@/components/liquid-glass'
 import { useAppStore } from '@/stores/appStore'
 import type { PageId } from '@/types/ipc'
 
 interface NavItem {
   id: PageId
-  label: string
+  labelKey: string
+  fallback: string
   icon: typeof LayoutGrid
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-  { id: 'servers', label: 'Servers', icon: Server },
-  { id: 'statistics', label: 'Statistics', icon: BarChart3 },
-  { id: 'sni', label: 'SNI Spoof', icon: Network },
-  { id: 'logs', label: 'Logs', icon: Terminal },
-  { id: 'settings', label: 'Settings', icon: Settings },
+  { id: 'dashboard', labelKey: 'nav.dashboard', fallback: 'Dashboard', icon: LayoutGrid },
+  { id: 'servers', labelKey: 'nav.servers', fallback: 'Servers', icon: Server },
+  { id: 'statistics', labelKey: 'nav.statistics', fallback: 'Statistics', icon: BarChart3 },
+  { id: 'sni', labelKey: 'nav.sni_spoof', fallback: 'SNI Spoof', icon: Network },
+  { id: 'logs', labelKey: 'nav.logs', fallback: 'Logs', icon: Terminal },
+  { id: 'settings', labelKey: 'nav.settings', fallback: 'Settings', icon: Settings },
 ]
 
 export function Sidebar() {
-  const { activePage, setActivePage, settings } = useAppStore()
+  const { activePage, setActivePage, settings, t } = useAppStore()
   const lanActive = Boolean(settings?.allow_lan)
+  const navValue = NAV_ITEMS.some((i) => i.id === activePage) ? activePage : null
 
   return (
-    <aside className="flex h-full w-[58px] shrink-0 flex-col items-center justify-between border-r border-white/[0.05] bg-[#0B0813] py-3 select-none">
-      <nav className="flex flex-col items-center gap-2" aria-label="Primary navigation">
+    <aside className="flex h-full w-[58px] shrink-0 flex-col items-center justify-between border-e border-white/[0.05] bg-[#0B0813] py-3 select-none">
+      <SegmentedControl<PageId>
+        aria-label="Primary navigation"
+        orientation="vertical"
+        value={navValue}
+        onValueChange={(next) => {
+          if (next) setActivePage(next)
+        }}
+        data-glass-host=""
+        className="relative isolate flex flex-col items-center gap-2"
+      >
+        <GlassLens value={navValue} />
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
-          const active = activePage === item.id
+          const selected = activePage === item.id
+          const label = t(item.labelKey, item.fallback)
           return (
-            <button
+            <SegmentedControlItem
               key={item.id}
-              type="button"
-              title={item.label}
-              aria-label={item.label}
-              onClick={() => setActivePage(item.id)}
-              className={`flex size-10 cursor-pointer items-center justify-center rounded-xl transition-all ${
-                active
-                  ? 'border border-purple-400/40 bg-purple-600/30 text-white shadow-[0_0_18px_rgba(168,85,247,0.35)]'
-                  : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+              value={item.id}
+              aria-label={label}
+              title={label}
+              className={`relative flex size-10 cursor-pointer items-center justify-center rounded-xl outline-none transition-colors select-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+                selected ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
-              <Icon className="size-[18px]" />
-            </button>
+              {selected && (
+                <span
+                  aria-hidden
+                  data-glass-selected=""
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-purple-600/35 ring-1 ring-purple-400/35"
+                />
+              )}
+              <span className="relative z-10 flex items-center justify-center">
+                <Icon className="size-[18px]" />
+              </span>
+            </SegmentedControlItem>
           )
         })}
-      </nav>
+      </SegmentedControl>
 
       <div className="flex flex-col items-center gap-2 border-t border-white/[0.06] pt-3">
         <button
           type="button"
-          title="LAN Sharing"
-          aria-label="LAN Sharing"
+          title={t('lan.page_title', 'LAN Sharing')}
+          aria-label={t('lan.page_title', 'LAN Sharing')}
           onClick={() => setActivePage('lan')}
           className={`flex size-10 cursor-pointer items-center justify-center rounded-xl border transition-all ${
             activePage === 'lan'

@@ -19,6 +19,7 @@ export function DashboardPage() {
     connect,
     disconnect,
     handleRestartBackend,
+    t,
   } = useAppStore()
 
   const activeProfile =
@@ -35,18 +36,18 @@ export function DashboardPage() {
     connection.state === 'reconnecting'
 
   const statusLabel = isConnected
-    ? 'Connected'
+    ? t('app.connected', 'Connected')
     : isDegraded
-      ? 'Degraded'
+      ? t('connection.degraded', 'Degraded')
       : connection.step
         ? connection.step
         : connection.state === 'connecting'
-          ? 'Connecting...'
+          ? t('app.connecting', 'Connecting...')
           : connection.state === 'disconnecting'
-            ? 'Disconnecting...'
+            ? t('app.disconnecting', 'Disconnecting...')
             : connection.state === 'reconnecting'
-              ? 'Reconnecting...'
-              : 'Disconnected'
+              ? t('connection.reconnecting', 'Reconnecting...')
+              : t('app.disconnected', 'Disconnected')
 
   const handlePrimaryAction = () => {
     if (isConnected || isDegraded || connection.state === 'connecting' || connection.state === 'reconnecting') {
@@ -146,7 +147,7 @@ export function DashboardPage() {
         className="relative z-10 mt-10 flex w-full max-w-md cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-2 transition-colors hover:bg-white/[0.04]"
       >
         <span className="w-full truncate text-center text-2xl font-semibold tracking-normal text-white">
-          {activeProfile ? activeProfile.name : 'Select a Server'}
+          {activeProfile ? activeProfile.name : t('server_list.no_server', 'Select a Server')}
         </span>
         {activeProfile && (
           <span className="text-[13px] font-normal text-zinc-400">

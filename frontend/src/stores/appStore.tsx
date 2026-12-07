@@ -221,6 +221,9 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setSubscriptions(subsRes.subscriptions)
       setChains(chainsRes.chains)
       setTranslations(transRes.translations)
+      const lang = settingsRes.settings.language || 'en'
+      document.documentElement.lang = lang
+      document.documentElement.dir = lang === 'fa' ? 'rtl' : 'ltr'
       setBackendError(null)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -425,6 +428,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             { language: patch.language },
           )
           setTranslations(trans.translations)
+          document.documentElement.lang = patch.language
+          document.documentElement.dir = patch.language === 'fa' ? 'rtl' : 'ltr'
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Settings error'

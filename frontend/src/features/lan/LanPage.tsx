@@ -5,9 +5,11 @@ import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall, isTauriRuntime } from '@/services/ipc'
+import { useAppStore } from '@/stores/appStore'
 import type { LanStatus } from '@/types/ipc'
 
 export function LanPage() {
+  const { t } = useAppStore()
   const [status, setStatus] = useState<LanStatus | null>(null)
 
   const loadStatus = async () => {
@@ -48,19 +50,19 @@ export function LanPage() {
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
       <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-white">LAN Sharing</h1>
-          <p className="text-xs text-zinc-400">Share your XenRay proxy with devices on your local network</p>
+          <h1 className="text-lg font-semibold text-white">{t('lan.page_title', 'LAN Sharing')}</h1>
+          <p className="text-xs text-zinc-400">{t('lan.subtitle', 'Share your XenRay proxy with devices on your local network')}</p>
         </div>
         <GlassButton size="md" icon={<RefreshCw />} iconPosition="start" onClick={() => void loadStatus()}>
-          Refresh
+          {t('lan.refresh', 'Refresh')}
         </GlassButton>
       </header>
 
       <section className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#12121b]/90 p-5">
         <div>
-          <div className="text-sm font-medium text-white">Allow LAN Connections</div>
+          <div className="text-sm font-medium text-white">{t('lan.allow_lan', 'Allow LAN Connections')}</div>
           <div className="mt-0.5 text-xs text-zinc-400">
-            Bind proxy listeners to your physical LAN interface ({status?.lan_ip ?? 'No physical IP'})
+            {t('lan.bind_desc', 'Bind proxy listeners to your physical LAN interface')} ({status?.lan_ip ?? t('lan.no_ip', 'No physical IP')})
           </div>
         </div>
         <Switch
@@ -69,7 +71,7 @@ export function LanPage() {
           theme="dark"
           color="#8b5cf6"
           size="md"
-          label="Allow LAN"
+          label={t('lan.allow_lan_short', 'Allow LAN')}
         />
       </section>
 
@@ -77,22 +79,22 @@ export function LanPage() {
         <section className="grid grid-cols-1 gap-4 rounded-2xl border border-white/10 bg-[#12121b]/90 p-5 md:grid-cols-[1fr_auto]">
           <div className="space-y-3 text-sm">
             <div className="flex justify-between border-b border-white/8 pb-2">
-              <span className="text-zinc-400">LAN IP</span>
-              <span className="font-mono text-white">{status.lan_ip ?? 'Unavailable'}</span>
+              <span className="text-zinc-400">{t('lan.local_ip', 'LAN IP')}</span>
+              <span className="font-mono text-white">{status.lan_ip ?? t('lan.unavailable', 'Unavailable')}</span>
             </div>
             <div className="flex justify-between border-b border-white/8 pb-2">
-              <span className="text-zinc-400">SOCKS5 Port</span>
+              <span className="text-zinc-400">{t('lan.socks5_port', 'SOCKS5 Port')}</span>
               <span className="font-mono text-white">{status.socks_port}</span>
             </div>
             <div className="flex justify-between border-b border-white/8 pb-2">
-              <span className="text-zinc-400">HTTP Port</span>
+              <span className="text-zinc-400">{t('lan.http_port', 'HTTP Port')}</span>
               <span className="font-mono text-white">{status.http_port}</span>
             </div>
             {status.proxy_uri && (
               <div className="flex items-center justify-between gap-3 pt-1">
                 <span className="truncate font-mono text-xs text-violet-300">{status.proxy_uri}</span>
                 <GlassButton size="sm" icon={<Copy />} iconPosition="start" onClick={() => void handleCopy()}>
-                  Copy URI
+                  {t('lan.copy_ip', 'Copy URI')}
                 </GlassButton>
               </div>
             )}
