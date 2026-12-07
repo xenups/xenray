@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { Check, FileUp, Gauge, Globe, Info, ListFilter, MoreVertical, Play, Plus, Search, Trash2 } from 'lucide-react'
+import { FileUp, Gauge, Globe, Info, ListFilter, MoreVertical, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -39,7 +39,7 @@ function CountryFlag({ code }: { code?: string }) {
 
 type SortMode = 'name' | 'latency'
 
-export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' | 'chains') => void }) {
+export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') => void }) {
   const {
     profiles,
     connection,
@@ -172,10 +172,10 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' |
           type="button"
           aria-label="Add server"
           onClick={() => setAddOpen(true)}
-          className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/20 px-4 text-[13px] font-medium text-white transition-colors hover:bg-purple-600/35"
+          className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/20 px-3.5 text-xs font-medium text-white transition-colors hover:bg-purple-600/35"
         >
-          <Plus className="size-4" />
-          <span>{t('server_list.add_server', 'Add Server')}</span>
+          <Plus className="size-3.5" />
+          <span>{t('add_dialog.title', 'Add Server')}</span>
         </button>
       </div>
 
@@ -187,23 +187,13 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' |
               {t('server_list.title', 'Servers')}
             </h1>
             {onOpenTab && (
-              <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-                <button
-                  type="button"
-                  onClick={() => onOpenTab('subscriptions')}
-                  className="cursor-pointer transition-colors hover:text-zinc-200"
-                >
-                  {t('nav.subscriptions', 'Subscriptions')}
-                </button>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={() => onOpenTab('chains')}
-                  className="cursor-pointer transition-colors hover:text-zinc-200"
-                >
-                  {t('chain.title', 'Chains')}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => onOpenTab('subscriptions')}
+                className="cursor-pointer text-[11px] text-zinc-500 transition-colors hover:text-zinc-200"
+              >
+                {t('nav.subscriptions', 'Subscriptions')}
+              </button>
             )}
           </div>
 
@@ -266,7 +256,9 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' |
                 onClick={() => void selectProfile(p.id)}
                 onDoubleClick={() => void connect(p.id, connection.mode)}
                 style={{ backgroundImage: getFlagGradient(p.country_code) }}
-                className={`group flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-[#161922]/90 px-3.5 py-2.5 backdrop-blur-md transition-all ${
+                className={`group relative flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-[#161922]/90 px-3.5 py-2.5 backdrop-blur-md transition-all ${
+                  openMenuId === p.id ? 'z-30' : 'z-0'
+                } ${
                   selected
                     ? 'border-purple-400/50 ring-1 ring-purple-500/25 shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.12)]'
                     : 'border-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/[0.16]'
@@ -276,14 +268,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' |
                   <CountryFlag code={p.country_code} />
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-white">{p.name}</span>
-                      {selected && (
-                        <span className="flex size-3.5 shrink-0 items-center justify-center rounded-full bg-purple-500 text-white">
-                          <Check className="size-2.5 stroke-[3]" />
-                        </span>
-                      )}
-                    </div>
+                    <div className="truncate text-[13px] font-medium text-white">{p.name}</div>
                     <div className="mt-0.5 truncate text-[11px] text-zinc-400/90">
                       {subtitleParts.join(' | ')}
                     </div>
@@ -310,7 +295,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' |
                   </button>
 
                   {openMenuId === p.id && (
-                    <div className="absolute end-0 top-8 z-30 min-w-[140px] rounded-xl border border-white/10 bg-[#181526]/95 p-1 shadow-xl backdrop-blur-xl">
+                    <div className="absolute end-0 top-8 z-50 min-w-[140px] rounded-xl border border-white/10 bg-[#181526]/95 p-1 shadow-xl backdrop-blur-xl">
                       <button
                         type="button"
                         aria-label={`Connect ${p.name}`}

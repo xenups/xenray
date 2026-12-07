@@ -217,14 +217,10 @@ describe('XenRay Desktop App', () => {
       expect(screen.getByText('Tokyo Relay')).toBeInTheDocument()
     })
 
-    // Verify Subscriptions & Chains sub-tabs inside Servers
+    // Verify Subscriptions sub-tab inside Servers
     fireEvent.click(screen.getByRole('button', { name: 'Subscriptions' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Subscriptions' })).toBeInTheDocument()
-    })
-    fireEvent.click(screen.getByRole('radio', { name: 'Chains' }))
-    await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Chain Builder' })).toBeInTheDocument()
     })
 
     // Navigate to Settings and verify Routing & DNS inside Settings
@@ -318,21 +314,7 @@ describe('XenRay Desktop App', () => {
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'subscriptions.import' })),
     )
 
-    // 3. Chains: create
-    fireEvent.click(screen.getByRole('radio', { name: 'Chains' }))
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chain Builder' })).toBeInTheDocument())
-    fireEvent.input(screen.getByPlaceholderText(/Chain name/i), { target: { value: 'Dual Hop' } })
-    fireEvent.click(screen.getByText('Frankfurt Edge'))
-    fireEvent.click(screen.getByText('Tokyo Relay'))
-    fireEvent.click(screen.getByRole('button', { name: /Create Chain/i }))
-    await waitFor(() =>
-      expect(mockInvoke).toHaveBeenCalledWith(
-        'backend_call',
-        expect.objectContaining({ method: 'chains.create', payload: { name: 'Dual Hop', profile_ids: ['p1', 'p2'] } }),
-      ),
-    )
-
-    // 4. Settings: ports save, updates check, Routing & DNS
+    // 3. Settings: ports save, updates check, Routing & DNS
     fireEvent.click(screen.getByRole('radio', { name: 'Settings' }))
     await waitFor(() => expect(screen.getByText('Local Ports')).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))

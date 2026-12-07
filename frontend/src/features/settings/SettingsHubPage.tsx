@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { ArrowLeft, ChevronRight, Globe, Route } from 'lucide-react'
 import { GlassTabs } from '@/components/liquid-glass'
-import { ChainsPage } from '@/features/chains/ChainsPage'
 import { DnsPage } from '@/features/dns/DnsPage'
 import { RoutingPage } from '@/features/routing/RoutingPage'
 import { ServersPage } from '@/features/servers/ServersPage'
@@ -9,7 +8,7 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { SubscriptionsPage } from '@/features/subscriptions/SubscriptionsPage'
 import { useAppStore } from '@/stores/appStore'
 
-type ServersTab = 'servers' | 'subscriptions' | 'chains'
+type ServersTab = 'servers' | 'subscriptions'
 type SettingsView = 'main' | 'routing' | 'dns'
 
 export function ServersHubPage() {
@@ -29,13 +28,11 @@ export function ServersHubPage() {
             options={[
               { value: 'servers', label: t('nav.servers', 'Servers') },
               { value: 'subscriptions', label: t('nav.subscriptions', 'Subscriptions') },
-              { value: 'chains', label: t('chain.title', 'Chains') },
             ]}
           />
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
-          {tab === 'subscriptions' && <SubscriptionsPage />}
-          {tab === 'chains' && <ChainsPage />}
+          <SubscriptionsPage />
         </div>
       </div>
     )
