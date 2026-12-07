@@ -218,7 +218,7 @@ describe('XenRay Desktop App', () => {
     })
 
     // Verify Subscriptions & Chains sub-tabs inside Servers
-    fireEvent.click(screen.getByRole('radio', { name: 'Subscriptions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Subscriptions' }))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Subscriptions' })).toBeInTheDocument()
     })
@@ -278,16 +278,17 @@ describe('XenRay Desktop App', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Servers' }))
     await waitFor(() => expect(screen.getByText('Tokyo Relay')).toBeInTheDocument())
 
-    fireEvent.input(screen.getByPlaceholderText(/Search/i), { target: { value: 'Tokyo' } })
+    fireEvent.change(screen.getByPlaceholderText(/Search server/i), { target: { value: 'Tokyo' } })
     await waitFor(() => expect(screen.queryByText('Frankfurt Edge')).not.toBeInTheDocument())
-    fireEvent.input(screen.getByPlaceholderText(/Search/i), { target: { value: '' } })
+    fireEvent.change(screen.getByPlaceholderText(/Search server/i), { target: { value: '' } })
 
-    fireEvent.click(screen.getByTitle('Toggle sort order'))
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle sort order' }))
     fireEvent.click(screen.getByRole('button', { name: 'Ping all servers' }))
     await waitFor(() =>
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'profiles.ping_all' })),
     )
 
+    fireEvent.click(screen.getByRole('button', { name: 'Actions Frankfurt Edge' }))
     fireEvent.click(screen.getByRole('button', { name: 'Inspect Frankfurt Edge' }))
     await waitFor(() =>
       expect(mockInvoke).toHaveBeenCalledWith(
@@ -307,7 +308,7 @@ describe('XenRay Desktop App', () => {
     )
 
     // 2. Subscriptions: import
-    fireEvent.click(screen.getByRole('radio', { name: 'Subscriptions' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Subscriptions' }))
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Subscriptions' })).toBeInTheDocument())
     fireEvent.input(screen.getByPlaceholderText('https://example.com/sub'), {
       target: { value: 'https://example.com/list.txt' },

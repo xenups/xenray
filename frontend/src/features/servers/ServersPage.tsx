@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { Check, FileUp, Globe, Info, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Check, FileUp, Gauge, Globe, Info, ListFilter, MoreVertical, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -39,7 +39,7 @@ function CountryFlag({ code }: { code?: string }) {
 
 type SortMode = 'name' | 'latency'
 
-export function ServersPage() {
+export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions' | 'chains') => void }) {
   const {
     profiles,
     connection,
@@ -61,6 +61,7 @@ export function ServersPage() {
   const [manualConfigInput, setManualConfigInput] = useState('')
   const [inspectProfile, setInspectProfile] = useState<ProfileSummary | null>(null)
   const [inspectDetails, setInspectDetails] = useState<Record<string, unknown> | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
   const filteredProfiles = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -150,57 +151,88 @@ export function ServersPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 px-5 pb-4 pt-3">
-      {/* Compact Toolbar */}
-      <div className="flex items-center gap-2">
-        <GlassInput
-          size="sm"
-          value={query}
-          onValueChange={setQuery}
-          placeholder={`${t('server_list.search', 'Search')} (${profiles.length})...`}
-          start={<Search className="text-zinc-400" />}
-          className="min-w-0 flex-1"
-        />
+    <div
+      className="flex h-full flex-col gap-3 px-4 pb-4 pt-2"
+      onClick={() => openMenuId && setOpenMenuId(null)}
+    >
+      {/* Top Search & + Add Server Bar (matches original XenRay screenshot) */}
+      <div className="flex items-center gap-2.5">
+        <div className="flex h-10 min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 transition-colors focus-within:border-purple-500/50">
+          <Search className="size-4 shrink-0 text-zinc-400" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('server_list.search_placeholder', 'Search server name, region or IP...')}
+            className="w-full bg-transparent text-[13px] text-white placeholder:text-zinc-500 outline-none"
+          />
+        </div>
 
         <button
           type="button"
-          onClick={() => setSortMode((m) => (m === 'name' ? 'latency' : 'name'))}
-          className="h-8 shrink-0 cursor-pointer rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/[0.08]"
-          title={t('server_list.sort', 'Toggle sort order')}
-        >
-          {t('server_list.sort_label', 'Sort')}: {sortMode === 'name' ? t('server_list.sort_name', 'Name') : t('server_list.sort_ping', 'Ping')}
-        </button>
-
-        <GlassButton
-          size="sm"
-          aria-label="Ping all servers"
-          className="w-8 !px-0"
-          disabled={isPingingAll || profiles.length === 0}
-          icon={<RefreshCw className={isPingingAll ? 'animate-spin' : ''} />}
-          onClick={() => void pingAllProfiles()}
-        />
-        <GlassButton
-          size="sm"
-          aria-label="Import config file"
-          className="w-8 !px-0"
-          icon={<FileUp />}
-          onClick={() => void handleImportFile()}
-        />
-        <GlassButton
-          size="sm"
-          material="tinted"
           aria-label="Add server"
-          className="bg-purple-600 text-white"
-          icon={<Plus />}
-          iconPosition="start"
           onClick={() => setAddOpen(true)}
+          className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/20 px-4 text-[13px] font-medium text-white transition-colors hover:bg-purple-600/35"
         >
-          {t('add_dialog.add', 'Add')}
-        </GlassButton>
+          <Plus className="size-4" />
+          <span>{t('server_list.add_server', 'Add Server')}</span>
+        </button>
       </div>
 
-      {/* Clean Server List */}
-      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+      {/* Servers Panel */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl border border-white/[0.05] bg-white/[0.02] p-3.5">
+        <div className="flex items-center justify-between px-0.5">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-[20px] font-normal tracking-tight text-white">
+              {t('server_list.title', 'Servers')}
+            </h1>
+            {onOpenTab && (
+              <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('subscriptions')}
+                  className="cursor-pointer transition-colors hover:text-zinc-200"
+                >
+                  {t('nav.subscriptions', 'Subscriptions')}
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenTab('chains')}
+                  className="cursor-pointer transition-colors hover:text-zinc-200"
+                >
+                  {t('chain.title', 'Chains')}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Ping all servers"
+              title={t('server_list.test_latency', 'Test Latency')}
+              disabled={isPingingAll || profiles.length === 0}
+              onClick={() => void pingAllProfiles()}
+              className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white disabled:opacity-40"
+            >
+              <Gauge className={`size-[18px] ${isPingingAll ? 'animate-pulse text-purple-400' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Toggle sort order"
+              title={`${t('server_list.sort_label', 'Sort')}: ${sortMode === 'name' ? t('server_list.sort_name', 'Name') : t('server_list.sort_ping', 'Ping')}`}
+              onClick={() => setSortMode((m) => (m === 'name' ? 'latency' : 'name'))}
+              className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+            >
+              <ListFilter className="size-[18px]" />
+            </button>
+          </div>
+        </div>
+
+        {/* Server List */}
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-0.5">
         {filteredProfiles.length === 0 ? (
           <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] text-xs text-zinc-500">
             {t('server_list.no_server', 'No servers found. Click Add to import a link or config.')}
@@ -258,52 +290,84 @@ export function ServersPage() {
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                <div className="relative flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => void pingProfile(p.id)}
                     title="Test ping"
-                    className={`min-w-[54px] cursor-pointer rounded-md px-1.5 py-1 text-right font-mono text-[11px] hover:bg-white/[0.06] ${latencyColor}`}
+                    className={`cursor-pointer rounded-md px-1.5 py-1 text-right text-xs font-medium hover:bg-white/[0.06] ${latencyColor}`}
                   >
                     {latencyText}
                   </button>
 
                   <button
                     type="button"
-                    aria-label={`Connect ${p.name}`}
-                    title="Connect"
-                    onClick={() => void connect(p.id, connection.mode)}
-                    className="flex size-7 cursor-pointer items-center justify-center rounded-lg bg-purple-600/20 text-purple-300 opacity-80 transition-all hover:bg-purple-600 hover:text-white group-hover:opacity-100"
+                    aria-label={`Actions ${p.name}`}
+                    onClick={() => setOpenMenuId((cur) => (cur === p.id ? null : p.id))}
+                    className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
                   >
-                    <Play className="size-3.5 fill-current" />
+                    <MoreVertical className="size-4" />
                   </button>
 
-                  <button
-                    type="button"
-                    aria-label={`Inspect ${p.name}`}
-                    title="Details"
-                    onClick={() => void handleInspect(p)}
-                    className="hidden size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.08] hover:text-white group-hover:flex"
-                  >
-                    <Info className="size-3.5" />
-                  </button>
-
-                  {!p.subscription_id && (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${p.name}`}
-                      title="Delete"
-                      onClick={() => void handleRemove(p.id)}
-                      className="hidden size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400 group-hover:flex"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
+                  {openMenuId === p.id && (
+                    <div className="absolute end-0 top-8 z-30 min-w-[140px] rounded-xl border border-white/10 bg-[#181526]/95 p-1 shadow-xl backdrop-blur-xl">
+                      <button
+                        type="button"
+                        aria-label={`Connect ${p.name}`}
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          void connect(p.id, connection.mode)
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-purple-600/25 hover:text-white"
+                      >
+                        <Play className="size-3.5" />
+                        <span>{t('app.connect', 'Connect')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Inspect ${p.name}`}
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          void handleInspect(p)
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+                      >
+                        <Info className="size-3.5" />
+                        <span>{t('server_list.details', 'Details')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuId(null)
+                          void handleImportFile()
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+                      >
+                        <FileUp className="size-3.5" />
+                        <span>{t('server_list.import_file', 'Import JSON')}</span>
+                      </button>
+                      {!p.subscription_id && (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${p.name}`}
+                          onClick={() => {
+                            setOpenMenuId(null)
+                            void handleRemove(p.id)
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/15"
+                        >
+                          <Trash2 className="size-3.5" />
+                          <span>{t('server_list.delete', 'Delete')}</span>
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>
             )
           })
         )}
+        </div>
       </div>
 
       {/* Add Server Dialog */}

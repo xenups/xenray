@@ -16,27 +16,34 @@ export function ServersHubPage() {
   const { t } = useAppStore()
   const [tab, setTab] = useState<ServersTab>('servers')
 
+  if (tab !== 'servers') {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex items-center justify-between border-b border-white/[0.05] px-5 py-2.5">
+          <GlassTabs<ServersTab>
+            aria-label="Servers section"
+            value={tab}
+            onValueChange={setTab}
+            size="sm"
+            highlightClassName="bg-purple-600/80"
+            options={[
+              { value: 'servers', label: t('nav.servers', 'Servers') },
+              { value: 'subscriptions', label: t('nav.subscriptions', 'Subscriptions') },
+              { value: 'chains', label: t('chain.title', 'Chains') },
+            ]}
+          />
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {tab === 'subscriptions' && <SubscriptionsPage />}
+          {tab === 'chains' && <ChainsPage />}
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-white/[0.05] px-5 py-2.5">
-        <GlassTabs<ServersTab>
-          aria-label="Servers section"
-          value={tab}
-          onValueChange={setTab}
-          size="sm"
-          highlightClassName="bg-purple-600/80"
-          options={[
-            { value: 'servers', label: t('nav.servers', 'Servers') },
-            { value: 'subscriptions', label: t('nav.subscriptions', 'Subscriptions') },
-            { value: 'chains', label: t('chain.title', 'Chains') },
-          ]}
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {tab === 'servers' && <ServersPage />}
-        {tab === 'subscriptions' && <SubscriptionsPage />}
-        {tab === 'chains' && <ChainsPage />}
-      </div>
+    <div className="h-full overflow-hidden">
+      <ServersPage onOpenTab={setTab} />
     </div>
   )
 }
