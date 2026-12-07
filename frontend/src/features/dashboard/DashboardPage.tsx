@@ -55,13 +55,15 @@ export function DashboardPage() {
       ? 'bg-amber-600 text-white'
       : 'bg-violet-600 text-white'
 
-  const buttonLabel = isConnected
-    ? 'Disconnect'
+  const statusText = isConnected
+    ? 'Connected'
     : connection.state === 'connecting'
-      ? 'Cancel'
+      ? 'Connecting...'
       : connection.state === 'disconnecting'
         ? 'Disconnecting...'
-        : 'Connect'
+        : connection.state === 'reconnecting'
+          ? 'Reconnecting...'
+          : 'Disconnected'
 
   const handlePrimaryAction = () => {
     if (isConnected || connection.state === 'connecting' || connection.state === 'reconnecting') {
@@ -72,15 +74,12 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="flex h-full flex-col justify-between p-8">
+    <div className="flex h-full flex-col justify-between p-6">
       {/* Top Bar */}
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-base font-semibold text-white">Dashboard</h1>
-          <p className="text-xs text-zinc-500">
-            {connection.core_engine.toUpperCase()}
-            {connection.mode === 'vpn' ? ` · ${connection.tun_engine.toUpperCase()} TUN` : ' · Proxy'}
-          </p>
+      <header className="flex items-center justify-between gap-3">
+        <div className="text-xs text-zinc-500">
+          {connection.core_engine.toUpperCase()}
+          {connection.mode === 'vpn' ? ` · ${connection.tun_engine.toUpperCase()} TUN` : ' · Proxy'}
         </div>
 
         <GlassTabs<ConnectionMode>
@@ -89,7 +88,7 @@ export function DashboardPage() {
           onValueChange={(mode) => {
             void updateSettings({ connection_mode: mode })
           }}
-          size="md"
+          size="sm"
           highlightClassName="bg-violet-600/80"
           options={[
             { value: 'proxy', label: 'Proxy' },
@@ -99,10 +98,10 @@ export function DashboardPage() {
       </header>
 
       {backendError && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/30 bg-rose-950/40 px-4 py-2.5 text-xs text-rose-200">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+          <div className="flex items-center gap-2 truncate">
             <ShieldAlert className="size-4 shrink-0 text-rose-400" />
-            <span>{backendError}</span>
+            <span className="truncate">{backendError}</span>
           </div>
           <GlassButton size="sm" material="tinted" className="bg-rose-600 text-white" onClick={() => void handleRestartBackend()}>
             Restart
@@ -110,36 +109,31 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Center Hero */}
-      <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6 text-center">
-        <div className="space-y-1.5">
-          <div className="text-2xl font-semibold tracking-tight text-white capitalize">{connection.state}</div>
-          <div className="text-sm text-zinc-400">
-            {connection.step
-              ? connection.step
-              : activeProfile
-                ? activeProfile.name
-                : 'No server selected'}
-          </div>
-        </div>
-
+      {/* Center Hero Button */}
+      <div className="mx-auto flex w-full max-w-xs flex-col items-center gap-5 text-center">
         <GlassButton
           size="xl"
           material="tinted"
-          className={buttonColor}
+          aria-label={isConnected ? 'Disconnect' : 'Connect'}
+          className={`size-28 !rounded-full !px-0 ${buttonColor}`}
           disabled={!backendReady || (!activeProfile && !isConnected)}
-          icon={<Power />}
-          iconPosition="start"
           onClick={handlePrimaryAction}
         >
-          {buttonLabel}
+          <Power className="size-10" />
         </GlassButton>
+
+        <div className="space-y-1">
+          <div className="text-lg font-semibold tracking-tight text-white">{statusText}</div>
+          <div className="text-xs text-zinc-400">
+            {connection.step ? connection.step : activeProfile ? activeProfile.name : 'No server selected'}
+          </div>
+        </div>
 
         <div className="flex w-full items-end gap-2 text-left">
           <div className="min-w-0 flex-1">
             <GlassSelect
-              label="Server"
-              placeholder={profiles.length === 0 ? 'Add a server in Servers tab' : 'Select server'}
+              label=""
+              placeholder={profiles.length === 0 ? 'Add a server first' : 'Select server'}
               className="w-full"
               value={activeProfile?.id ?? null}
               onValueChange={(id) => {
@@ -172,21 +166,21 @@ export function DashboardPage() {
         )}
       </div>
 
-      {/* Minimal Footer Metrics */}
-      <footer className="flex items-center justify-between border-t border-white/6 pt-4 text-xs text-zinc-400">
-        <div className="flex items-center gap-5">
-          <span className="flex items-center gap-1.5 font-mono">
+      {/* Compact Footer Metrics */}
+      <footer className="flex items-center justify-between border-t border-white/6 pt-3 text-xs text-zinc-400">
+        <div className="flex items-center gap-4 font-mono">
+          <span className="flex items-center gap-1">
             <ArrowDown className="size-3.5 text-emerald-400" />
             {stats.download_speed}
           </span>
-          <span className="flex items-center gap-1.5 font-mono">
+          <span className="flex items-center gap-1">
             <ArrowUp className="size-3.5 text-violet-400" />
             {stats.upload_speed}
           </span>
         </div>
 
-        <div className="flex items-center gap-5 font-mono">
-          <span>Ping: {pingLabel}</span>
+        <div className="flex items-center gap-4 font-mono">
+          <span>{pingLabel}</span>
           <span>{formatUptime(connection.uptime_seconds)}</span>
         </div>
       </footer>

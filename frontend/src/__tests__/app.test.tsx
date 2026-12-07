@@ -156,11 +156,40 @@ describe('XenRay Desktop App', () => {
       expect(screen.getByText('Tokyo Relay')).toBeInTheDocument()
     })
 
-    // Navigate to Subscriptions, DNS, Routing, LAN, SNI, Logs, Settings
-    for (const label of ['Subscriptions', 'Chain Builder', 'DNS', 'Routing', 'LAN Sharing', 'SNI Spoofing', 'Logs', 'Settings']) {
-      fireEvent.click(screen.getByRole('button', { name: label }))
+    // Verify Subscriptions & Chains sub-tabs inside Servers
+    fireEvent.click(screen.getByRole('radio', { name: 'Subscriptions' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Subscriptions' })).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'Chains' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Chain Builder' })).toBeInTheDocument()
+    })
+
+    // Navigate to Settings and verify Routing & DNS sub-tabs inside Settings
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'Routing' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Routing' })).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('radio', { name: 'DNS' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'DNS' })).toBeInTheDocument()
+    })
+
+    // Navigate to remaining sidebar pages
+    for (const [btn, heading] of [
+      ['Statistics', 'Statistics'],
+      ['SNI Spoof', 'SNI Spoofing'],
+      ['Logs', 'Logs'],
+      ['LAN Sharing', 'LAN Sharing'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: btn }))
       await waitFor(() => {
-        expect(screen.getByRole('heading', { name: label })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument()
       })
     }
   })
