@@ -56,14 +56,6 @@ export function DashboardPage() {
     }
   }
 
-  const auraGradient = isConnected
-    ? 'radial-gradient(circle, rgba(168,85,247,0.48) 0%, rgba(124,58,237,0.28) 45%, rgba(11,8,19,0) 72%)'
-    : isDegraded
-      ? 'radial-gradient(circle, rgba(244,63,94,0.42) 0%, rgba(245,158,11,0.2) 45%, rgba(11,8,19,0) 72%)'
-      : isBusy
-        ? 'radial-gradient(circle, rgba(245,158,11,0.38) 0%, rgba(139,92,246,0.22) 45%, rgba(11,8,19,0) 72%)'
-        : 'radial-gradient(circle, rgba(109,40,217,0.18) 0%, rgba(11,8,19,0) 68%)'
-
   return (
     <div className="relative flex h-full flex-col items-center justify-center px-6 pt-4 select-none">
       {backendError && (
@@ -78,32 +70,56 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Continuous Seamless Aura + Clear Liquid Glass Hero Button */}
+      {/* Multi-color harmonious breathing & pulsing aura + Clear Glass Hero Button */}
       <div className="relative flex items-center justify-center">
+        {/* Layer 1: Wide breathing ambient glow */}
         <div
           aria-hidden
-          className={`pointer-events-none absolute size-[310px] rounded-full transition-all duration-700 ${
+          className={`pointer-events-none absolute size-[320px] rounded-full blur-2xl transition-opacity duration-700 ${
             isConnected || isBusy || isDegraded ? 'animate-xenray-breathe' : ''
           }`}
-          style={{ background: auraGradient }}
+          style={{
+            background: isConnected
+              ? 'radial-gradient(circle, rgba(168,85,247,0.45) 0%, rgba(56,189,248,0.22) 42%, rgba(11,8,19,0) 72%)'
+              : isDegraded
+                ? 'radial-gradient(circle, rgba(244,63,94,0.4) 0%, rgba(251,146,60,0.18) 45%, rgba(11,8,19,0) 72%)'
+                : isBusy
+                  ? 'radial-gradient(circle, rgba(139,92,246,0.42) 0%, rgba(192,132,252,0.24) 45%, rgba(11,8,19,0) 72%)'
+                  : 'radial-gradient(circle, rgba(109,40,217,0.18) 0%, rgba(11,8,19,0) 68%)',
+          }}
         />
+
+        {/* Layer 2: Slow rotating multi-tone aurora wash (harmonious violet-indigo-cyan, or violet-lavender while connecting) */}
+        {(isConnected || isBusy) && (
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute size-[236px] rounded-full blur-2xl ${
+              isBusy ? 'animate-xenray-spin-fast opacity-75' : 'animate-xenray-spin opacity-80'
+            }`}
+            style={{
+              background: isConnected
+                ? 'conic-gradient(from 0deg, rgba(168,85,247,0.45), rgba(56,189,248,0.38), rgba(124,58,237,0.48), rgba(192,132,252,0.4), rgba(168,85,247,0.45))'
+                : 'conic-gradient(from 0deg, rgba(124,58,237,0.45), rgba(167,139,250,0.4), rgba(99,102,241,0.42), rgba(124,58,237,0.45))',
+            }}
+          />
+        )}
 
         <div className="relative z-10 flex items-center justify-center">
           <GlassButton
             size="xl"
             material="clear"
-            tint={isConnected ? 0.2 : isBusy ? 0.25 : 0.32}
+            tint={isConnected ? 0.18 : isBusy ? 0.22 : 0.32}
             aria-label={isConnected || isDegraded ? 'Disconnect' : 'Connect'}
             disabled={!backendReady || (!activeProfile && !isConnected && !isDegraded)}
             onClick={handlePrimaryAction}
             className={`!size-44 !rounded-full !px-0 text-white transition-shadow duration-500 ${
               isConnected
-                ? 'shadow-[0_0_50px_rgba(168,85,247,0.45)]'
+                ? 'shadow-[0_0_55px_rgba(168,85,247,0.45)]'
                 : isDegraded
                   ? 'shadow-[0_0_40px_rgba(244,63,94,0.4)]'
                   : isBusy
-                    ? 'shadow-[0_0_35px_rgba(245,158,11,0.35)]'
-                    : 'shadow-[0_0_24px_rgba(109,40,217,0.18)]'
+                    ? 'shadow-[0_0_40px_rgba(139,92,246,0.38)]'
+                    : 'shadow-[0_0_24px_rgba(109,40,217,0.16)]'
             }`}
           >
             <div className={`flex max-w-[140px] flex-col items-center justify-center gap-1 ${isConnected || isDegraded ? '-translate-y-2.5' : ''}`}>
@@ -112,7 +128,6 @@ export function DashboardPage() {
             </div>
           </GlassButton>
 
-          {/* data-glass-skip prevents WebGL2 dom-snapshot from ghosting previous timer digits */}
           {(isConnected || isDegraded) && (
             <span
               data-glass-skip=""

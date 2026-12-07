@@ -63,7 +63,7 @@ export function SettingsHubPage() {
   }
 
   return (
-    <div className="h-full overflow-y-auto px-5 pb-5 pt-2">
+    <div className="h-full overflow-y-auto overflow-x-hidden px-5 pb-10 pt-2">
       {/* Routing & Anti-Leak Bento Card (matches original XenRay Settings) */}
       <section className="mb-3 divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
         <button

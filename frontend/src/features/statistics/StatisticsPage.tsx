@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Radio } from 'lucide-react'
 import { backendCall } from '@/services/ipc'
-import { useAppStore } from '@/stores/appStore'
+import { useAppStore, type StatsPoint } from '@/stores/appStore'
 
 interface Point {
   x: number
@@ -26,9 +26,43 @@ function buildSmoothPath(points: Point[]): string {
   return d
 }
 
+const W = 500
+const H = 160
+const PAD_Y = 14
+
+function computePaths(series: StatsPoint[]) {
+  const safe =
+    series.length >= 2
+      ? series
+      : [
+          { timestamp: 0, downloadBps: 0, uploadBps: 0 },
+          { timestamp: 1, downloadBps: 0, uploadBps: 0 },
+        ]
+  const maxBps = Math.max(1024, ...safe.map((s) => Math.max(s.downloadBps, s.uploadBps)))
+  const usableH = H - PAD_Y * 2
+  const toY = (v: number) => H - PAD_Y - (v / maxBps) * usableH
+  const toX = (i: number) => (i / (safe.length - 1)) * W
+
+  const dPts = safe.map((s, i) => ({ x: toX(i), y: toY(s.downloadBps) }))
+  const uPts = safe.map((s, i) => ({ x: toX(i), y: toY(s.uploadBps) }))
+  const dLine = buildSmoothPath(dPts)
+  const uLine = buildSmoothPath(uPts)
+
+  return {
+    downLine: dLine,
+    downArea: `${dLine} L ${W} ${H} L 0 ${H} Z`,
+    upLine: uLine,
+    upArea: `${uLine} L ${W} ${H} L 0 ${H} Z`,
+    downLast: dPts[dPts.length - 1],
+    upLast: uPts[uPts.length - 1],
+  }
+}
+
 export function StatisticsPage() {
   const { stats, statsHistory } = useAppStore()
   const uid = useId().replace(/:/g, '')
+  const [renderedSeries, setRenderedSeries] = useState<StatsPoint[]>(statsHistory)
+  const currentRef = useRef<StatsPoint[]>(statsHistory)
 
   useEffect(() => {
     void backendCall('statistics.subscribe', { subscribed: true }).catch(() => {})
@@ -37,40 +71,43 @@ export function StatisticsPage() {
     }
   }, [])
 
-  const W = 500
-  const H = 160
-  const PAD_Y = 14
-
-  const { downLine, downArea, upLine, upArea, downLast, upLast } = useMemo(() => {
-    const series =
-      statsHistory.length >= 2
-        ? statsHistory
-        : [
-            { timestamp: 0, downloadBps: 0, uploadBps: 0 },
-            { timestamp: 1, downloadBps: 0, uploadBps: 0 },
-          ]
-
-    const maxBps = Math.max(1024, ...series.map((s) => Math.max(s.downloadBps, s.uploadBps)))
-    const usableH = H - PAD_Y * 2
-    const toY = (v: number) => H - PAD_Y - (v / maxBps) * usableH
-    const toX = (i: number) => (i / (series.length - 1)) * W
-
-    const dPts = series.map((s, i) => ({ x: toX(i), y: toY(s.downloadBps) }))
-    const uPts = series.map((s, i) => ({ x: toX(i), y: toY(s.uploadBps) }))
-
-    const dLine = buildSmoothPath(dPts)
-    const uLine = buildSmoothPath(uPts)
-
-    return {
-      downLine: dLine,
-      downArea: `${dLine} L ${W} ${H} L 0 ${H} Z`,
-      upLine: uLine,
-      upArea: `${uLine} L ${W} ${H} L 0 ${H} Z`,
-      downLast: dPts[dPts.length - 1],
-      upLast: uPts[uPts.length - 1],
+  // Fluidly interpolate chart points on each telemetry update
+  useEffect(() => {
+    const target = statsHistory
+    const from = currentRef.current
+    if (target.length < 2 || from.length !== target.length) {
+      currentRef.current = target
+      setRenderedSeries(target)
+      return
     }
+
+    let rafId = 0
+    const start = performance.now()
+    const duration = 550
+
+    const step = (now: number) => {
+      const raw = Math.min(1, (now - start) / duration)
+      const ease = 1 - Math.pow(1 - raw, 3)
+      const blended = target.map((tPt, i) => {
+        const fPt = from[i] ?? tPt
+        return {
+          timestamp: tPt.timestamp,
+          downloadBps: fPt.downloadBps + (tPt.downloadBps - fPt.downloadBps) * ease,
+          uploadBps: fPt.uploadBps + (tPt.uploadBps - fPt.uploadBps) * ease,
+        }
+      })
+      currentRef.current = blended
+      setRenderedSeries(blended)
+      if (raw < 1) {
+        rafId = requestAnimationFrame(step)
+      }
+    }
+
+    rafId = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafId)
   }, [statsHistory])
 
+  const { downLine, downArea, upLine, upArea, downLast, upLast } = computePaths(renderedSeries)
   const totalSpeedLabel = stats.download_speed !== '0 B/s' ? stats.download_speed : stats.upload_speed
 
   return (
@@ -157,7 +194,6 @@ export function StatisticsPage() {
               </filter>
             </defs>
 
-            {/* Subtle horizontal grid */}
             {[0.25, 0.5, 0.75].map((frac) => (
               <line
                 key={frac}
@@ -170,11 +206,9 @@ export function StatisticsPage() {
               />
             ))}
 
-            {/* Area fills */}
             <path d={downArea} fill={`url(#${uid}-down-fill)`} />
             <path d={upArea} fill={`url(#${uid}-up-fill)`} />
 
-            {/* Glowing splines */}
             <path
               d={downLine}
               fill="none"
@@ -192,7 +226,6 @@ export function StatisticsPage() {
               filter={`url(#${uid}-glow)`}
             />
 
-            {/* Live tip dots */}
             <circle cx={downLast.x} cy={downLast.y} r="3.5" fill="#e9d5ff" stroke="#a855f7" strokeWidth="2" />
             <circle cx={upLast.x} cy={upLast.y} r="3" fill="#cffafe" stroke="#22d3ee" strokeWidth="2" />
           </svg>

@@ -57,7 +57,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   return (
-    <div className={embedded ? 'flex flex-col gap-3' : 'flex h-full flex-col gap-3 overflow-y-auto p-5'}>
+    <div className={embedded ? 'flex flex-col gap-3' : 'flex h-full flex-col gap-3 overflow-y-auto p-5 pb-10'}>
       {/* Connectivity Bento */}
       <section className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
         <div className="flex items-center justify-between px-4 py-2.5">
@@ -80,24 +80,6 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
-            <div className="text-[13px] font-medium text-white">Core Engine</div>
-            <div className="text-[11px] text-zinc-500">Primary proxy & routing engine</div>
-          </div>
-          <GlassTabs<string>
-            aria-label="Core engine"
-            value={settings.core_engine}
-            onValueChange={(core_engine) => void updateSettings({ core_engine })}
-            size="sm"
-            highlightClassName="bg-purple-600/85"
-            options={[
-              { value: 'xray', label: 'Xray' },
-              { value: 'singbox', label: 'Sing-box' },
-            ]}
-          />
-        </div>
-
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <div>
             <div className="text-[13px] font-medium text-white">TUN Engine</div>
             <div className="text-[11px] text-zinc-500">Virtual interface driver for VPN mode</div>
           </div>
@@ -112,6 +94,27 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
               { value: 'singbox', label: 'Sing-box' },
             ]}
           />
+        </div>
+
+        <div className="flex items-center justify-between px-4 py-2.5">
+          <div>
+            <div className="text-[13px] font-medium text-white">Direct Country Bypass</div>
+            <div className="text-[11px] text-zinc-500">Bypass proxy for specified country traffic</div>
+          </div>
+          <select
+            aria-label="Direct Country"
+            value={settings.direct_country || 'none'}
+            onChange={(e) => {
+              const val = e.target.value
+              void updateSettings({ direct_country: val === 'none' ? '' : val })
+            }}
+            className="h-8 cursor-pointer rounded-lg border border-white/10 bg-[#141022] px-2.5 text-xs text-white outline-none focus:border-purple-500/60"
+          >
+            <option value="none">None</option>
+            <option value="ir">Iran (ir)</option>
+            <option value="cn">China (cn)</option>
+            <option value="ru">Russia (ru)</option>
+          </select>
         </div>
 
         <div className="flex items-center justify-between gap-3 px-4 py-2.5">
@@ -179,7 +182,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             theme="dark"
             color="#9333ea"
             size="sm"
-            label="Auto Reconnect"
+            label=""
           />
         </div>
 
@@ -194,7 +197,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             theme="dark"
             color="#9333ea"
             size="sm"
-            label="Remember Close Choice"
+            label=""
           />
         </div>
 
@@ -211,7 +214,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             theme="dark"
             color="#9333ea"
             size="sm"
-            label="Reduced Effects"
+            label=""
           />
         </div>
       </section>
@@ -226,7 +229,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
           <GlassButton
             size="sm"
             material="tinted"
-            className="bg-white/10 text-white"
+            className="bg-[#251e3d] text-white"
             disabled={checkingUpdates}
             icon={<RefreshCw className={checkingUpdates ? 'animate-spin' : ''} />}
             iconPosition="start"
