@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { Check, FileUp, Info, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Check, FileUp, Globe, Info, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -13,6 +13,29 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall, isTauriRuntime } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 import type { ProfileSummary } from '@/types/ipc'
+import { getFlagGradient } from '@/utils/flagColors'
+
+function CountryFlag({ code }: { code?: string }) {
+  const [failed, setFailed] = useState(false)
+  const cc = code?.trim().toLowerCase()
+  if (!cc || failed) {
+    return (
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-zinc-400">
+        <Globe className="size-4" />
+      </span>
+    )
+  }
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/15">
+      <img
+        src={`/flags/${cc}.svg`}
+        alt={cc.toUpperCase()}
+        onError={() => setFailed(true)}
+        className="size-full object-cover"
+      />
+    </span>
+  )
+}
 
 type SortMode = 'name' | 'latency'
 
@@ -188,47 +211,49 @@ export function ServersPage() {
             const ping = pingResults[p.id]
             const latencyText = ping
               ? ping.success && ping.latency_ms !== null
-                ? `${ping.latency_ms} ms`
+                ? `${ping.latency_ms}ms`
                 : 'Timeout'
               : p.latency != null
-                ? `${p.latency} ms`
+                ? `${p.latency}ms`
                 : '—'
             const latencyColor =
               ping && !ping.success
                 ? 'text-rose-400'
-                : (ping?.latency_ms ?? p.latency ?? 9999) < 400
+                : (ping?.latency_ms ?? p.latency ?? 9999) < 800
                   ? 'text-emerald-400'
                   : 'text-amber-400'
+
+            const subtitleParts = [
+              (p.protocol || 'cfg').toUpperCase(),
+              p.server ? `${p.server}${p.port ? `:${p.port}` : ''}` : p.country || 'Custom',
+            ].filter(Boolean)
 
             return (
               <div
                 key={p.id}
                 onClick={() => void selectProfile(p.id)}
                 onDoubleClick={() => void connect(p.id, connection.mode)}
-                className={`group flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 backdrop-blur-md transition-all ${
+                style={{ backgroundImage: getFlagGradient(p.country_code) }}
+                className={`group flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-[#161922]/90 px-3.5 py-2.5 backdrop-blur-md transition-all ${
                   selected
-                    ? 'border-purple-400/45 bg-purple-500/[0.15] shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.14)]'
-                    : 'border-white/[0.08] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-purple-400/25 hover:bg-white/[0.07]'
+                    ? 'border-purple-400/50 ring-1 ring-purple-500/25 shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.12)]'
+                    : 'border-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/[0.16]'
                 }`}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span
-                    className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
-                      selected ? 'bg-purple-500 text-white' : 'border border-white/15'
-                    }`}
-                  >
-                    {selected && <Check className="size-2.5 stroke-[3]" />}
-                  </span>
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <CountryFlag code={p.country_code} />
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-[13px] font-medium text-white">{p.name}</span>
-                      <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-400">
-                        {p.protocol || 'cfg'}
-                      </span>
+                      {selected && (
+                        <span className="flex size-3.5 shrink-0 items-center justify-center rounded-full bg-purple-500 text-white">
+                          <Check className="size-2.5 stroke-[3]" />
+                        </span>
+                      )}
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] text-zinc-500">
-                      {[p.country || p.country_code?.toUpperCase(), p.server].filter(Boolean).join(' · ') || 'Custom'}
+                    <div className="mt-0.5 truncate text-[11px] text-zinc-400/90">
+                      {subtitleParts.join(' | ')}
                     </div>
                   </div>
                 </div>
