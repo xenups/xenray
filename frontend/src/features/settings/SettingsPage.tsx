@@ -1,11 +1,22 @@
 import { useState } from 'react'
-import { Download, RefreshCw, Save } from 'lucide-react'
+import {
+  Check,
+  ChevronRight,
+  Cpu,
+  Download,
+  Globe,
+  Network,
+  Radio,
+  RefreshCw,
+  Route,
+  Shield,
+  Wifi,
+} from 'lucide-react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
-import type { ConnectionMode } from '@/types/ipc'
 
 interface UpdateCheckResult {
   app?: { has_update: boolean; latest_version?: string }
@@ -13,7 +24,13 @@ interface UpdateCheckResult {
   singbox?: { local_version?: string; latest_version?: string; has_update: boolean }
 }
 
-export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
+interface SettingsPageProps {
+  embedded?: boolean
+  onOpenRouting?: () => void
+  onOpenDns?: () => void
+}
+
+export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: SettingsPageProps) {
   const { settings, appVersion, updateSettings, reducedEffects, setReducedEffects, webgl2Supported, t } = useAppStore()
   const [proxyPort, setProxyPort] = useState(String(settings?.proxy_port ?? 10808))
   const [httpPort, setHttpPort] = useState(String(settings?.http_port ?? 10809))
@@ -24,12 +41,14 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
     return <div className="p-5 text-xs text-zinc-400">{t('settings.loading', 'Loading settings...')}</div>
   }
 
-  const handleSavePorts = async () => {
-    await updateSettings({
-      proxy_port: Number(proxyPort) || 10808,
-      http_port: Number(httpPort) || 10809,
-    })
-    toast.success({ title: t('settings.ports_saved', 'Ports saved') })
+  const handleSaveSocksPort = async () => {
+    await updateSettings({ proxy_port: Number(proxyPort) || 10808 })
+    toast.success({ title: t('settings.ports_saved', 'SOCKS port saved') })
+  }
+
+  const handleSaveHttpPort = async () => {
+    await updateSettings({ http_port: Number(httpPort) || 10809 })
+    toast.success({ title: t('settings.ports_saved', 'HTTP port saved') })
   }
 
   const handleCheckUpdates = async () => {
@@ -58,98 +77,211 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <div className={embedded ? 'flex flex-col gap-3' : 'flex h-full flex-col gap-3 overflow-y-auto p-5 pb-10'}>
-      {/* Connectivity Bento */}
-      <section className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <div>
-            <div className="text-[13px] font-medium text-white">{t('settings.connection_mode', 'Connection Mode')}</div>
-            <div className="text-[11px] text-zinc-500">{t('settings.connection_mode_desc', 'System Proxy or full-device TUN VPN')}</div>
-          </div>
-          <GlassTabs<ConnectionMode>
-            aria-label="Connection mode"
-            value={settings.connection_mode}
-            onValueChange={(mode) => void updateSettings({ connection_mode: mode })}
-            size="sm"
-            highlightClassName="bg-purple-600/85"
-            options={[
-              { value: 'proxy', label: t('settings.proxy', 'Proxy') },
-              { value: 'vpn', label: t('settings.vpn', 'VPN') },
-            ]}
-          />
+      {/* Connectivity Settings (matches original XenRay screenshot order) */}
+      <section className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+        <div className="mb-3 flex items-center gap-2.5 border-b border-white/[0.06] pb-3">
+          <Radio className="size-4 text-purple-400" />
+          <h2 className="text-sm font-semibold text-white">
+            {t('settings.connectivity_title', 'Connectivity Settings')}
+          </h2>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <div>
-            <div className="text-[13px] font-medium text-white">{t('settings.tun_engine', 'TUN Engine')}</div>
-            <div className="text-[11px] text-zinc-500">{t('settings.tun_engine_desc', 'Virtual interface driver for VPN mode')}</div>
+        <div className="space-y-2.5">
+          {/* 1. Connection Mode */}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Shield className="size-4 shrink-0 text-zinc-400" />
+              <div>
+                <div className="text-[13px] font-medium text-white">{t('settings.connection_mode', 'Connection Mode')}</div>
+                <div className="text-[11px] text-zinc-500">{t('settings.connection_mode_desc', 'Toggle between TUN/VPN and System Proxy')}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className={`text-xs ${settings.connection_mode === 'vpn' ? 'font-medium text-white' : 'text-zinc-500'}`}>
+                {t('settings.vpn', 'VPN')}
+              </span>
+              <Switch
+                checked={settings.connection_mode === 'proxy'}
+                onChange={(checked) => void updateSettings({ connection_mode: checked ? 'proxy' : 'vpn' })}
+                theme="dark"
+                color="#9333ea"
+                size="sm"
+                label=""
+              />
+              <span className={`text-xs ${settings.connection_mode === 'proxy' ? 'font-medium text-white' : 'text-zinc-500'}`}>
+                {t('settings.proxy', 'Proxy')}
+              </span>
+            </div>
           </div>
-          <GlassTabs<string>
-            aria-label="TUN engine"
-            value={settings.tun_engine}
-            onValueChange={(tun_engine) => void updateSettings({ tun_engine })}
-            size="sm"
-            highlightClassName="bg-purple-600/85"
-            options={[
-              { value: 'xray', label: 'Xray' },
-              { value: 'singbox', label: 'Sing-box' },
-            ]}
-          />
-        </div>
 
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <div>
-            <div className="text-[13px] font-medium text-white">{t('settings.direct_country', 'Direct Country Bypass')}</div>
-            <div className="text-[11px] text-zinc-500">{t('settings.direct_country_desc', 'Bypass proxy for specified country traffic')}</div>
+          {/* 2. SOCKS Port */}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Network className="size-4 shrink-0 text-zinc-400" />
+              <div>
+                <div className="text-[13px] font-medium text-white">{t('settings.socks_port', 'SOCKS Port')}</div>
+                <div className="text-[11px] text-zinc-500">{t('settings.socks_port_desc', 'Local SOCKS5 proxy port')}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                aria-label="SOCKS5 Port"
+                value={proxyPort}
+                onChange={(e) => setProxyPort(e.target.value)}
+                className="h-8 w-24 rounded-lg border border-white/10 bg-black/35 px-2.5 text-center font-mono text-xs text-white outline-none focus:border-purple-500/60"
+              />
+              <button
+                type="button"
+                aria-label="Save SOCKS Port"
+                onClick={() => void handleSaveSocksPort()}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-purple-300 transition-colors hover:bg-purple-500/20 hover:text-white"
+              >
+                <Check className="size-4" />
+              </button>
+            </div>
           </div>
-          <select
-            aria-label="Direct Country"
-            value={settings.direct_country || 'none'}
-            onChange={(e) => {
-              const val = e.target.value
-              void updateSettings({ direct_country: val === 'none' ? '' : val })
-            }}
-            className="h-8 cursor-pointer rounded-lg border border-white/10 bg-[#141022] px-2.5 text-xs text-white outline-none focus:border-purple-500/60"
-          >
-            <option value="none">{t('countries.none', 'None')}</option>
-            <option value="ir">{t('countries.ir', 'Iran (ir)')}</option>
-            <option value="cn">{t('countries.cn', 'China (cn)')}</option>
-            <option value="ru">{t('countries.ru', 'Russia (ru)')}</option>
-          </select>
-        </div>
 
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-          <div>
-            <div className="text-[13px] font-medium text-white">{t('settings.local_ports', 'Local Ports')}</div>
-            <div className="text-[11px] text-zinc-500">{t('settings.local_ports_desc', 'SOCKS5 & HTTP inbound ports')}</div>
+          {/* 3. HTTP Proxy Port */}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <span className="w-4 shrink-0 text-center font-mono text-[9px] font-bold text-zinc-400">HTTP</span>
+              <div>
+                <div className="text-[13px] font-medium text-white">{t('settings.http_port', 'HTTP Proxy Port')}</div>
+                <div className="text-[11px] text-zinc-500">{t('settings.http_port_desc', 'Local HTTP/HTTPS proxy port')}</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                aria-label="HTTP Port"
+                value={httpPort}
+                onChange={(e) => setHttpPort(e.target.value)}
+                className="h-8 w-24 rounded-lg border border-white/10 bg-black/35 px-2.5 text-center font-mono text-xs text-white outline-none focus:border-purple-500/60"
+              />
+              <button
+                type="button"
+                aria-label="Save HTTP Port"
+                onClick={() => void handleSaveHttpPort()}
+                className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-purple-300 transition-colors hover:bg-purple-500/20 hover:text-white"
+              >
+                <Check className="size-4" />
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              aria-label="SOCKS5 Port"
-              value={proxyPort}
-              onChange={(e) => setProxyPort(e.target.value)}
-              className="h-8 w-20 rounded-lg border border-white/10 bg-black/40 px-2.5 text-center font-mono text-xs text-white outline-none focus:border-purple-500/60"
-            />
-            <input
-              type="number"
-              aria-label="HTTP Port"
-              value={httpPort}
-              onChange={(e) => setHttpPort(e.target.value)}
-              className="h-8 w-20 rounded-lg border border-white/10 bg-black/40 px-2.5 text-center font-mono text-xs text-white outline-none focus:border-purple-500/60"
-            />
-            <GlassButton
+
+          {/* 4. Allow LAN Sharing */}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Wifi className="size-4 shrink-0 text-zinc-400" />
+              <div>
+                <div className="text-[13px] font-medium text-white">{t('settings.allow_lan', 'Allow LAN Sharing')}</div>
+                <div className="text-[11px] text-zinc-500">{t('settings.allow_lan_desc', "Let other devices on your local network use this system's proxy")}</div>
+              </div>
+            </div>
+            <Switch
+              checked={settings.allow_lan}
+              onChange={(checked) => void updateSettings({ allow_lan: checked })}
+              theme="dark"
+              color="#9333ea"
               size="sm"
-              material="tinted"
-              className="bg-purple-600 text-white"
-              icon={<Save />}
-              iconPosition="start"
-              onClick={() => void handleSavePorts()}
+              label=""
+            />
+          </div>
+
+          {/* 5. TUN Engine */}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Cpu className="size-4 shrink-0 text-zinc-400" />
+              <div>
+                <div className="text-[13px] font-medium text-white">{t('settings.tun_engine', 'TUN Engine')}</div>
+                <div className="text-[11px] text-zinc-500">{t('settings.tun_engine_desc', 'Virtual interface driver for VPN mode')}</div>
+              </div>
+            </div>
+            <select
+              aria-label="TUN engine"
+              value={settings.tun_engine}
+              onChange={(e) => void updateSettings({ tun_engine: e.target.value })}
+              className="h-8 cursor-pointer rounded-lg border border-white/10 bg-[#141022] px-2.5 text-xs text-white outline-none focus:border-purple-500/60"
             >
-              {t('settings.save', 'Save')}
-            </GlassButton>
+              <option value="xray">Xray</option>
+              <option value="singbox">Sing-box</option>
+            </select>
+          </div>
+
+          {/* 6. Direct Country Bypass */}
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-4 py-3">
+            <div className="flex items-center gap-3">
+              <Globe className="size-4 shrink-0 text-zinc-400" />
+              <div>
+                <div className="text-[13px] font-medium text-white">{t('settings.direct_country', 'Direct Country Bypass')}</div>
+                <div className="text-[11px] text-zinc-500">{t('settings.direct_country_desc', 'Bypass proxy for specified country traffic')}</div>
+              </div>
+            </div>
+            <select
+              aria-label="Direct Country"
+              value={settings.direct_country || 'none'}
+              onChange={(e) => {
+                const val = e.target.value
+                void updateSettings({ direct_country: val === 'none' ? '' : val })
+              }}
+              className="h-8 cursor-pointer rounded-lg border border-white/10 bg-[#141022] px-2.5 text-xs text-white outline-none focus:border-purple-500/60"
+            >
+              <option value="none">{t('countries.none', 'None')}</option>
+              <option value="ir">{t('countries.ir', 'Iran (ir)')}</option>
+              <option value="cn">{t('countries.cn', 'China (cn)')}</option>
+              <option value="ru">{t('countries.ru', 'Russia (ru)')}</option>
+            </select>
           </div>
         </div>
       </section>
+
+      {/* Routing & Anti-Leak Bento (after Connectivity Settings) */}
+      {(onOpenRouting || onOpenDns) && (
+        <section className="divide-y divide-white/[0.05] rounded-2xl border border-white/[0.06] bg-white/[0.02]">
+          {onOpenRouting && (
+            <button
+              type="button"
+              onClick={onOpenRouting}
+              className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-start transition-colors hover:bg-white/[0.04]"
+            >
+              <div className="flex items-center gap-3">
+                <Route className="size-4 text-purple-400" />
+                <div>
+                  <div className="text-[13px] font-medium text-white">
+                    {t('settings.routing_rules', 'Custom Routing Rules')}
+                  </div>
+                  <div className="text-[11px] text-zinc-500">
+                    {t('settings.routing_description', 'Configure domain, IP, and country routing rules')}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="size-4 text-zinc-500 rtl:rotate-180" />
+            </button>
+          )}
+
+          {onOpenDns && (
+            <button
+              type="button"
+              onClick={onOpenDns}
+              className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-start transition-colors hover:bg-white/[0.04]"
+            >
+              <div className="flex items-center gap-3">
+                <Globe className="size-4 text-purple-400" />
+                <div>
+                  <div className="text-[13px] font-medium text-white">
+                    {t('settings.dns_manager', 'DNS Management')}
+                  </div>
+                  <div className="text-[11px] text-zinc-500">
+                    {t('dns.subtitle', 'Configure custom DNS servers and resolution')}
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="size-4 text-zinc-500 rtl:rotate-180" />
+            </button>
+          )}
+        </section>
+      )}
 
       {/* Preferences Bento */}
       <section className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.06] bg-white/[0.03]">

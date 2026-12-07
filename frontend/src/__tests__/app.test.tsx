@@ -233,9 +233,9 @@ describe('XenRay Desktop App', () => {
     })
     fireEvent.click(screen.getByText('Custom Routing Rules'))
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Routing' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Routing Rules' })).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByText('Back to Settings'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }))
     fireEvent.click(screen.getByText('DNS Management'))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'DNS' })).toBeInTheDocument()
@@ -317,8 +317,8 @@ describe('XenRay Desktop App', () => {
 
     // 3. Settings: ports save, updates check, Routing & DNS
     fireEvent.click(screen.getByRole('radio', { name: 'Settings' }))
-    await waitFor(() => expect(screen.getByText('Local Ports')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByText('SOCKS Port')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Save SOCKS Port' }))
     await waitFor(() =>
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'settings.update' })),
     )
@@ -333,13 +333,14 @@ describe('XenRay Desktop App', () => {
 
     // Routing
     fireEvent.click(screen.getByText('Custom Routing Rules'))
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Routing' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Routing Rules' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('tab', { name: 'Direct' }))
     fireEvent.input(screen.getByPlaceholderText(/domain:example\.com/i), { target: { value: 'domain:test.org' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     await waitFor(() =>
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'routing.update' })),
     )
-    fireEvent.click(screen.getByText('Back to Settings'))
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Settings' }))
 
     // DNS
     fireEvent.click(screen.getByText('DNS Management'))
