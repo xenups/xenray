@@ -156,7 +156,7 @@ def handle_ping_all(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[st
         on_all_complete=_on_all_complete,
         app_context=runtime.app_context,
     )
-    threading.Thread(target=lambda: tester.start_testing(profiles), daemon=True, name="BatchPingWorker").start()
+    tester.test_profiles(profiles)
     return {"started": True, "count": len(profiles)}
 
 

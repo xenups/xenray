@@ -24,13 +24,15 @@ function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TitleBar />
         <main className="min-h-0 flex-1 overflow-hidden">
-          {activePage === 'dashboard' && <DashboardPage />}
-          {activePage === 'servers' && <ServersHubPage />}
-          {activePage === 'statistics' && <StatisticsPage />}
-          {activePage === 'lan' && <LanPage />}
-          {activePage === 'sni' && <SniPage />}
-          {activePage === 'logs' && <LogsPage />}
-          {activePage === 'settings' && <SettingsHubPage />}
+          <div key={activePage} className="animate-xenray-page h-full w-full">
+            {activePage === 'dashboard' && <DashboardPage />}
+            {activePage === 'servers' && <ServersHubPage />}
+            {activePage === 'statistics' && <StatisticsPage />}
+            {activePage === 'lan' && <LanPage />}
+            {activePage === 'sni' && <SniPage />}
+            {activePage === 'logs' && <LogsPage />}
+            {activePage === 'settings' && <SettingsHubPage />}
+          </div>
         </main>
       </div>
       <CloseDialog />

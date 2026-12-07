@@ -49,6 +49,23 @@ body {
   animation: xenray-breathe 3.6s ease-in-out infinite;
 }
 
+@keyframes xenray-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.992);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0px);
+  }
+}
+
+.animate-xenray-page {
+  animation: xenray-page-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
