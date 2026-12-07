@@ -52,7 +52,14 @@ def handle_add(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, An
     name = (payload.get("name") or "").strip()
 
     if link:
-        parsed = LinkParser.parse_link(link)
+        if link.startswith(("http://", "https://")):
+            from src.backend.commands.subscriptions import handle_import as _sub_import
+
+            return _sub_import(runtime, {"url": link, "name": name or "Subscription"})
+        try:
+            parsed = LinkParser.parse_link(link)
+        except Exception as exc:
+            raise ProtocolError(ERR_VALIDATION, str(exc) or "Could not parse proxy share link") from exc
         if not parsed:
             raise ProtocolError(ERR_VALIDATION, "Could not parse proxy share link")
         cfg = parsed.get("config") or parsed

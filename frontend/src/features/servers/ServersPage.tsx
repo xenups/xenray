@@ -53,6 +53,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     pingProfile,
     pingAllProfiles,
     refreshProfiles,
+    refreshSubscriptions,
     connect,
     t,
   } = useAppStore()
@@ -91,7 +92,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
   const handleAddProfile = async () => {
     try {
       if (linkInput.trim()) {
-        await backendCall('profiles.add', { link: linkInput.trim(), name: nameInput.trim() })
+        await backendCall('profiles.add', { link: linkInput.trim(), name: nameInput.trim() }, 60000)
       } else if (manualConfigInput.trim()) {
         const parsed = JSON.parse(manualConfigInput) as Record<string, unknown>
         await backendCall('profiles.add', { config: parsed, name: nameInput.trim() || 'Manual Config' })
@@ -103,7 +104,7 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
       setNameInput('')
       setManualConfigInput('')
       setAddOpen(false)
-      await refreshProfiles()
+      await Promise.all([refreshProfiles(), refreshSubscriptions()])
       toast.success({ title: 'Server added' })
     } catch (err) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Failed to add server'
