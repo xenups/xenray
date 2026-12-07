@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Plus, Save, Trash2 } from 'lucide-react'
-import { GlassButton } from '@/components/liquid-glass'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
@@ -72,33 +70,42 @@ export function DnsPage() {
           <h1 className="text-base font-semibold text-white">{t('dns.title', 'DNS')}</h1>
           <p className="text-xs text-zinc-400">{t('dns.subtitle', 'Upstream DNS resolvers')}</p>
         </div>
-        <GlassButton
-          size="sm"
-          material="tinted"
-          className="bg-purple-600 text-white"
-          icon={<Save />}
-          iconPosition="start"
+        <button
+          type="button"
           onClick={() => void saveServers(servers)}
+          className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/25 px-3.5 text-xs font-medium text-white transition-colors hover:bg-purple-600/40"
         >
-          {t('settings.save', 'Save DNS')}
-        </GlassButton>
+          <Save className="size-3.5" />
+          <span>{t('settings.save', 'Save DNS')}</span>
+        </button>
       </header>
 
       <section className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
-        <GlassInput
-          size="sm"
+        <input
+          type="text"
           value={newServer}
-          onValueChange={setNewServer}
+          onChange={(e) => setNewServer(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && addServer(newServer)}
           placeholder="1.1.1.1 or https://dns.google/dns-query"
-          className="min-w-[200px] flex-1"
+          className="h-9 min-w-[200px] flex-1 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-purple-500/50"
         />
-        <GlassButton size="sm" icon={<Plus />} iconPosition="start" onClick={() => addServer(newServer)}>
-          {t('dns.add', 'Add')}
-        </GlassButton>
+        <button
+          type="button"
+          onClick={() => addServer(newServer)}
+          className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/25 px-3 text-xs font-medium text-white transition-colors hover:bg-purple-600/40"
+        >
+          <Plus className="size-3.5" />
+          <span>{t('dns.add', 'Add')}</span>
+        </button>
         {PRESET_DNS.map((preset) => (
-          <GlassButton key={preset.address} size="sm" onClick={() => addServer(preset.address, preset.protocol)}>
+          <button
+            key={preset.address}
+            type="button"
+            onClick={() => addServer(preset.address, preset.protocol)}
+            className="flex h-9 cursor-pointer items-center rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.1] hover:text-white"
+          >
             + {preset.label}
-          </GlassButton>
+          </button>
         ))}
       </section>
 

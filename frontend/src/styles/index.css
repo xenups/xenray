@@ -88,21 +88,45 @@ body {
 
 @keyframes xenray-card-select {
   0% {
-    transform: scale(0.985);
-    box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.75), 0 0 32px rgba(168, 85, 247, 0.55);
+    box-shadow: 0 0 0 0 rgba(168, 85, 247, 0.7), 0 0 24px rgba(168, 85, 247, 0.45);
   }
-  45% {
-    transform: scale(1.012);
-    box-shadow: 0 0 0 4px rgba(168, 85, 247, 0.25), 0 0 36px rgba(168, 85, 247, 0.45);
+  50% {
+    box-shadow: 0 0 28px rgba(168, 85, 247, 0.5), 0 0 14px rgba(56, 189, 248, 0.25);
   }
   100% {
-    transform: scale(1);
-    box-shadow: 0 0 24px rgba(168, 85, 247, 0.16);
+    box-shadow: 0 0 24px rgba(168, 85, 247, 0.22);
+  }
+}
+
+@keyframes xenray-select-sheen {
+  0% {
+    transform: translateX(-120%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
   }
 }
 
 .animate-xenray-select {
-  animation: xenray-card-select 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: xenray-card-select 550ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xenray-select-sheen {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(192, 132, 252, 0.26) 45%,
+    rgba(56, 189, 248, 0.2) 55%,
+    transparent 80%
+  );
+  animation: xenray-select-sheen 550ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

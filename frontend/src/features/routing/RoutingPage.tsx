@@ -13,8 +13,6 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassButton } from '@/components/liquid-glass'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
@@ -196,23 +194,22 @@ export function RoutingPage({ onBack }: { onBack?: () => void }) {
         ) : (
           <section className="flex min-h-0 flex-1 flex-col gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
             <div className="flex items-center gap-2">
-              <GlassInput
-                size="sm"
+              <input
+                type="text"
                 value={newRule}
-                onValueChange={setNewRule}
+                onChange={(e) => setNewRule(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddRule()}
                 placeholder="domain:example.com or 192.168.0.0/16"
-                className="min-w-0 flex-1"
+                className="h-9 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-purple-500/50"
               />
-              <GlassButton
-                size="sm"
-                material="tinted"
-                className="bg-purple-600 text-white"
-                icon={<Plus />}
-                iconPosition="start"
+              <button
+                type="button"
                 onClick={handleAddRule}
+                className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/25 px-3.5 text-xs font-medium text-white transition-colors hover:bg-purple-600/40"
               >
-                {t('routing.add', 'Add')}
-              </GlassButton>
+                <Plus className="size-3.5" />
+                <span>{t('routing.add', 'Add')}</span>
+              </button>
             </div>
 
             <div className="min-h-[120px] flex-1 space-y-1.5 overflow-y-auto">

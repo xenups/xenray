@@ -340,6 +340,11 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                   style={{ backgroundImage: getFlagGradient(p.country_code) }}
                   className="relative z-10 flex items-center justify-between gap-3 rounded-[10.5px] bg-[#161922] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
                 >
+                  {isJustSelected && (
+                    <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[10.5px]">
+                      <div className="xenray-select-sheen" />
+                    </div>
+                  )}
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <CountryFlag code={p.country_code} />
 
