@@ -286,6 +286,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
             ]
             return next.length > 60 ? next.slice(next.length - 60) : next
           })
+        } else if (evt.name === 'profiles.ping_start') {
+          const pid = String(evt.payload.profile_id ?? '')
+          if (pid) {
+            setPingingIds((prev) => ({ ...prev, [pid]: true }))
+          }
         } else if (evt.name === 'profiles.ping_result') {
           const res = evt.payload as unknown as PingResultEvent
           setPingResults((prev) => ({ ...prev, [res.profile_id]: res }))
@@ -431,7 +436,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 
   const pingAllProfiles = useCallback(async () => {
     setIsPingingAll(true)
-    setPingingIds(Object.fromEntries(profiles.map((p) => [p.id, true])))
+    setPingingIds({})
     try {
       await backendCall('profiles.ping_all')
     } catch (err) {
@@ -440,7 +445,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Ping failed'
       toast.error({ title: 'Latency test failed', description: msg })
     }
-  }, [profiles])
+  }, [])
 
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings> & { startup_enabled?: boolean }) => {

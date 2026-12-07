@@ -66,6 +66,26 @@ body {
   animation: xenray-page-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes xenray-neon-sweep {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.xenray-neon-sweep-disc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 600px;
+  height: 600px;
+  background: conic-gradient(from 0deg, #a3a8fe 0%, #00f2fe 10%, transparent 22%, transparent 100%);
+  animation: xenray-neon-sweep 1.4s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

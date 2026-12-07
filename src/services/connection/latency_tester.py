@@ -12,9 +12,8 @@ from typing import Any, Callable, List, Optional, Tuple
 from src.core.logger import logger
 from src.services.connection.connection_tester import ConnectionTester
 
-# Upper bound on concurrently running per-node tests. Keeps Xray instance
-# spawns reasonable while still testing all nodes in parallel (asyncio.gather).
-MAX_CONCURRENT_TESTS = 10
+# Upper bound on concurrently running per-node tests (3 at a time).
+MAX_CONCURRENT_TESTS = 3
 
 
 class LatencyTester:
@@ -103,12 +102,6 @@ class LatencyTester:
             if self._cancel_flag:
                 return
 
-            if self._on_test_start:
-                try:
-                    self._on_test_start(profile)
-                except Exception:
-                    pass
-
             # Chains don't have pre-built config - need to build it (blocking).
             config = profile.get("config")
             is_chain = profile.get("_is_chain") or profile.get("items") is not None
@@ -120,6 +113,13 @@ class LatencyTester:
             should_fetch = fetch_flags and not profile.get("country_code")
 
             async with semaphore:
+                if self._cancel_flag:
+                    return
+                if self._on_test_start:
+                    try:
+                        self._on_test_start(profile)
+                    except Exception:
+                        pass
                 success, result, country_data = await asyncio.to_thread(
                     ConnectionTester.test_connection_sync,
                     config if config else {},

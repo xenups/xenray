@@ -261,100 +261,110 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
                 key={p.id}
                 onClick={() => void selectProfile(p.id)}
                 onDoubleClick={() => void connect(p.id, connection.mode)}
-                style={{ backgroundImage: getFlagGradient(p.country_code) }}
-                className={`group relative flex cursor-pointer items-center justify-between gap-3 rounded-xl border bg-[#161922]/90 px-3.5 py-2.5 backdrop-blur-md transition-all ${
+                className={`group relative cursor-pointer rounded-xl p-[1.5px] transition-all ${
                   openMenuId === p.id ? 'z-30' : 'z-0'
                 } ${
                   isPinging
-                    ? 'border-cyan-400/75 ring-1 ring-purple-400/60 shadow-[0_0_22px_rgba(56,189,248,0.4),0_0_32px_rgba(168,85,247,0.35)] animate-pulse'
+                    ? 'shadow-[0_0_18px_rgba(0,242,254,0.22)]'
                     : selected
-                      ? 'border-purple-400/50 ring-1 ring-purple-500/25 shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.12)]'
-                      : 'border-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/[0.16]'
+                      ? 'bg-purple-500/50 shadow-[0_0_24px_rgba(168,85,247,0.16)]'
+                      : 'bg-white/[0.06] hover:bg-white/[0.16]'
                 }`}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <CountryFlag code={p.country_code} />
+                {isPinging && (
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+                    <div className="xenray-neon-sweep-disc" />
+                  </div>
+                )}
 
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium text-white">{p.name}</div>
-                    <div className="mt-0.5 truncate text-[11px] text-zinc-400/90">
-                      {subtitleParts.join(' | ')}
+                <div
+                  style={{ backgroundImage: getFlagGradient(p.country_code) }}
+                  className="relative z-10 flex items-center justify-between gap-3 rounded-[10.5px] bg-[#161922] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <CountryFlag code={p.country_code} />
+
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-white">{p.name}</div>
+                      <div className="mt-0.5 truncate text-[11px] text-zinc-400/90">
+                        {subtitleParts.join(' | ')}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="relative flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    onClick={() => void pingProfile(p.id)}
-                    title="Test ping"
-                    className={`cursor-pointer rounded-md px-1.5 py-1 text-right text-xs font-medium hover:bg-white/[0.06] ${latencyColor}`}
-                  >
-                    {latencyText}
-                  </button>
+                  <div className="relative flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      onClick={() => void pingProfile(p.id)}
+                      title="Test ping"
+                      className={`cursor-pointer rounded-md px-1.5 py-1 text-right text-xs font-medium hover:bg-white/[0.06] ${latencyColor}`}
+                    >
+                      {latencyText}
+                    </button>
 
-                  <button
-                    type="button"
-                    aria-label={`Actions ${p.name}`}
-                    onClick={() => setOpenMenuId((cur) => (cur === p.id ? null : p.id))}
-                    className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
-                  >
-                    <MoreVertical className="size-4" />
-                  </button>
+                    <button
+                      type="button"
+                      aria-label={`Actions ${p.name}`}
+                      onClick={() => setOpenMenuId((cur) => (cur === p.id ? null : p.id))}
+                      className="flex size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
+                    >
+                      <MoreVertical className="size-4" />
+                    </button>
 
-                  {openMenuId === p.id && (
-                    <div className="absolute end-0 top-8 z-50 min-w-[140px] rounded-xl border border-white/10 bg-[#181526]/95 p-1 shadow-xl backdrop-blur-xl">
-                      <button
-                        type="button"
-                        aria-label={`Connect ${p.name}`}
-                        onClick={() => {
-                          setOpenMenuId(null)
-                          void connect(p.id, connection.mode)
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-purple-600/25 hover:text-white"
-                      >
-                        <Play className="size-3.5" />
-                        <span>{t('app.connect', 'Connect')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Share ${p.name}`}
-                        onClick={() => {
-                          setOpenMenuId(null)
-                          void handleShare(p)
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
-                      >
-                        <Share2 className="size-3.5" />
-                        <span>{t('server_list.share', 'Share')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenMenuId(null)
-                          void handleImportFile()
-                        }}
-                        className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
-                      >
-                        <FileUp className="size-3.5" />
-                        <span>{t('server_list.import_file', 'Import JSON')}</span>
-                      </button>
-                      {!p.subscription_id && (
+                    {openMenuId === p.id && (
+                      <div className="absolute end-0 top-8 z-50 min-w-[140px] rounded-xl border border-white/10 bg-[#181526]/95 p-1 shadow-xl backdrop-blur-xl">
                         <button
                           type="button"
-                          aria-label={`Remove ${p.name}`}
+                          aria-label={`Connect ${p.name}`}
                           onClick={() => {
                             setOpenMenuId(null)
-                            void handleRemove(p.id)
+                            void connect(p.id, connection.mode)
                           }}
-                          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/15"
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-purple-600/25 hover:text-white"
                         >
-                          <Trash2 className="size-3.5" />
-                          <span>{t('server_list.delete', 'Delete')}</span>
+                          <Play className="size-3.5" />
+                          <span>{t('app.connect', 'Connect')}</span>
                         </button>
-                      )}
-                    </div>
-                  )}
+                        <button
+                          type="button"
+                          aria-label={`Share ${p.name}`}
+                          onClick={() => {
+                            setOpenMenuId(null)
+                            void handleShare(p)
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+                        >
+                          <Share2 className="size-3.5" />
+                          <span>{t('server_list.share', 'Share')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null)
+                            void handleImportFile()
+                          }}
+                          className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.08] hover:text-white"
+                        >
+                          <FileUp className="size-3.5" />
+                          <span>{t('server_list.import_file', 'Import JSON')}</span>
+                        </button>
+                        {!p.subscription_id && (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${p.name}`}
+                            onClick={() => {
+                              setOpenMenuId(null)
+                              void handleRemove(p.id)
+                            }}
+                            className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/15"
+                          >
+                            <Trash2 className="size-3.5" />
+                            <span>{t('server_list.delete', 'Delete')}</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )

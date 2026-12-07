@@ -180,6 +180,11 @@ def handle_ping(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, A
 def handle_ping_all(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, Any]:
     profiles = _load_all_profiles(runtime)
 
+    def _on_start(profile: dict[str, Any]) -> None:
+        pid = profile.get("id")
+        if pid:
+            runtime.writer.send_event("profiles.ping_start", {"profile_id": pid})
+
     def _on_complete(profile: dict[str, Any], success: bool, result: str, country_data: Any) -> None:
         latency_ms = None
         if success and result:
@@ -204,6 +209,7 @@ def handle_ping_all(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[st
         runtime.writer.send_event("profiles.ping_all_complete", {})
 
     tester = LatencyTester(
+        on_test_start=_on_start,
         on_test_complete=_on_complete,
         on_all_complete=_on_all_complete,
         app_context=runtime.app_context,
