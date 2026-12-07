@@ -59,6 +59,7 @@ export interface NetworkStats {
   total_bps: number
   total_download?: string
   total_upload?: string
+  total_traffic?: string
   uptime_seconds?: number
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Radio } from 'lucide-react'
 import { backendCall } from '@/services/ipc'
-import { useAppStore, type StatsPoint } from '@/stores/appStore'
+import { useAppStore } from '@/stores/appStore'
 
 interface Point {
   x: number
@@ -28,41 +28,21 @@ function buildSmoothPath(points: Point[]): string {
 
 const W = 500
 const H = 160
-const PAD_Y = 14
-
-function computePaths(series: StatsPoint[]) {
-  const safe =
-    series.length >= 2
-      ? series
-      : [
-          { timestamp: 0, downloadBps: 0, uploadBps: 0 },
-          { timestamp: 1, downloadBps: 0, uploadBps: 0 },
-        ]
-  const maxBps = Math.max(1024, ...safe.map((s) => Math.max(s.downloadBps, s.uploadBps)))
-  const usableH = H - PAD_Y * 2
-  const toY = (v: number) => H - PAD_Y - (v / maxBps) * usableH
-  const toX = (i: number) => (i / (safe.length - 1)) * W
-
-  const dPts = safe.map((s, i) => ({ x: toX(i), y: toY(s.downloadBps) }))
-  const uPts = safe.map((s, i) => ({ x: toX(i), y: toY(s.uploadBps) }))
-  const dLine = buildSmoothPath(dPts)
-  const uLine = buildSmoothPath(uPts)
-
-  return {
-    downLine: dLine,
-    downArea: `${dLine} L ${W} ${H} L 0 ${H} Z`,
-    upLine: uLine,
-    upArea: `${uLine} L ${W} ${H} L 0 ${H} Z`,
-    downLast: dPts[dPts.length - 1],
-    upLast: uPts[uPts.length - 1],
-  }
-}
+const PAD_Y = 16
+const SAMPLE_COUNT = 36
 
 export function StatisticsPage() {
   const { stats, statsHistory } = useAppStore()
   const uid = useId().replace(/:/g, '')
-  const [renderedSeries, setRenderedSeries] = useState<StatsPoint[]>(statsHistory)
-  const currentRef = useRef<StatsPoint[]>(statsHistory)
+
+  const targetDownRef = useRef(0)
+  const targetUpRef = useRef(0)
+  const smoothDownRef = useRef(0)
+  const smoothUpRef = useRef(0)
+  const historyRef = useRef<{ d: number; u: number }[]>(
+    Array.from({ length: SAMPLE_COUNT }, () => ({ d: 0, u: 0 })),
+  )
+  const [frameTick, setFrameTick] = useState(0)
 
   useEffect(() => {
     void backendCall('statistics.subscribe', { subscribed: true }).catch(() => {})
@@ -71,43 +51,62 @@ export function StatisticsPage() {
     }
   }, [])
 
-  // Fluidly interpolate chart points on each telemetry update
   useEffect(() => {
-    const target = statsHistory
-    const from = currentRef.current
-    if (target.length < 2 || from.length !== target.length) {
-      currentRef.current = target
-      setRenderedSeries(target)
-      return
+    const latest = statsHistory[statsHistory.length - 1]
+    if (latest) {
+      targetDownRef.current = latest.downloadBps
+      targetUpRef.current = latest.uploadBps
     }
-
-    let rafId = 0
-    const start = performance.now()
-    const duration = 550
-
-    const step = (now: number) => {
-      const raw = Math.min(1, (now - start) / duration)
-      const ease = 1 - Math.pow(1 - raw, 3)
-      const blended = target.map((tPt, i) => {
-        const fPt = from[i] ?? tPt
-        return {
-          timestamp: tPt.timestamp,
-          downloadBps: fPt.downloadBps + (tPt.downloadBps - fPt.downloadBps) * ease,
-          uploadBps: fPt.uploadBps + (tPt.uploadBps - fPt.uploadBps) * ease,
-        }
-      })
-      currentRef.current = blended
-      setRenderedSeries(blended)
-      if (raw < 1) {
-        rafId = requestAnimationFrame(step)
-      }
-    }
-
-    rafId = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(rafId)
   }, [statsHistory])
 
-  const { downLine, downArea, upLine, upArea, downLast, upLast } = computePaths(renderedSeries)
+  // Continuous 60fps fluid wave + real-time throughput tracking
+  useEffect(() => {
+    let rafId = 0
+    let lastShift = performance.now()
+    let phase = 0
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - lastShift) / 1000)
+      phase += dt * 3.2
+
+      // Smoothly ease current speed toward latest backend telemetry
+      smoothDownRef.current += (targetDownRef.current - smoothDownRef.current) * 0.12
+      smoothUpRef.current += (targetUpRef.current - smoothUpRef.current) * 0.12
+
+      // Shift the wave buffer continuously (~18 samples/sec) for silky motion
+      if (now - lastShift >= 55) {
+        lastShift = now
+        const waveD = Math.max(0, smoothDownRef.current * (0.94 + 0.06 * Math.sin(phase)))
+        const waveU = Math.max(0, smoothUpRef.current * (0.94 + 0.06 * Math.cos(phase * 1.15)))
+        const buf = historyRef.current
+        buf.push({ d: waveD, u: waveU })
+        if (buf.length > SAMPLE_COUNT) buf.shift()
+        setFrameTick((t) => (t + 1) % 100000)
+      }
+
+      rafId = requestAnimationFrame(loop)
+    }
+
+    rafId = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(rafId)
+  }, [])
+
+  void frameTick
+  const buf = historyRef.current
+  const maxBps = Math.max(1024, ...buf.map((s) => Math.max(s.d, s.u)))
+  const usableH = H - PAD_Y * 2
+  const toY = (v: number) => H - PAD_Y - (v / maxBps) * usableH
+  const toX = (i: number) => (i / (buf.length - 1)) * W
+
+  const dPts = buf.map((s, i) => ({ x: toX(i), y: toY(s.d) }))
+  const uPts = buf.map((s, i) => ({ x: toX(i), y: toY(s.u) }))
+  const downLine = buildSmoothPath(dPts)
+  const upLine = buildSmoothPath(uPts)
+  const downArea = `${downLine} L ${W} ${H} L 0 ${H} Z`
+  const upArea = `${upLine} L ${W} ${H} L 0 ${H} Z`
+  const downLast = dPts[dPts.length - 1]
+  const upLast = uPts[uPts.length - 1]
+
   const totalSpeedLabel = stats.download_speed !== '0 B/s' ? stats.download_speed : stats.upload_speed
 
   return (
@@ -153,12 +152,14 @@ export function StatisticsPage() {
             </span>
             <span>Total</span>
           </div>
-          <div className="mt-2 font-mono text-sm font-bold text-cyan-400">{stats.total_download ?? '0 B'}</div>
+          <div className="mt-2 font-mono text-sm font-bold text-cyan-400">
+            {stats.total_traffic ?? stats.total_download ?? '0 B'}
+          </div>
           <div className="mt-0.5 text-[11px] text-zinc-500">Up: {stats.total_upload ?? '0 B'}</div>
         </div>
       </div>
 
-      {/* Glowing Dual-Spline Area Chart */}
+      {/* Glowing Continuous Dual-Spline Area Chart */}
       <section className="relative flex min-h-[190px] flex-1 flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.03] to-purple-950/10 p-4">
         <div className="mb-2 flex items-center justify-between text-xs">
           <span className="font-medium text-white">Real-Time Throughput</span>

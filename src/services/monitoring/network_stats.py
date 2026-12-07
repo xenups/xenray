@@ -14,6 +14,8 @@ def _stats_worker(stats_queue: queue.Queue, stop_event: threading.Event):
 
     last_bytes_sent = 0
     last_bytes_recv = 0
+    session_download_bytes = 0
+    session_upload_bytes = 0
     last_time = time.time()
 
     # Initialize counters
@@ -41,8 +43,13 @@ def _stats_worker(stats_queue: queue.Queue, stop_event: threading.Event):
             elapsed = current_time - last_time
 
             if elapsed > 0:
-                download_bps = (counters.bytes_recv - last_bytes_recv) / elapsed
-                upload_bps = (counters.bytes_sent - last_bytes_sent) / elapsed
+                delta_recv = max(0, counters.bytes_recv - last_bytes_recv)
+                delta_sent = max(0, counters.bytes_sent - last_bytes_sent)
+                session_download_bytes += delta_recv
+                session_upload_bytes += delta_sent
+
+                download_bps = delta_recv / elapsed
+                upload_bps = delta_sent / elapsed
                 total_bps = download_bps + upload_bps
 
                 download_fmt = _format_speed(download_bps)
@@ -64,6 +71,9 @@ def _stats_worker(stats_queue: queue.Queue, stop_event: threading.Event):
                             "download_bps": download_bps,
                             "upload_bps": upload_bps,
                             "total_bps": total_bps,
+                            "total_download": _format_bytes(session_download_bytes),
+                            "total_upload": _format_bytes(session_upload_bytes),
+                            "total_traffic": _format_bytes(session_download_bytes + session_upload_bytes),
                         }
                     )
                 except queue.Full:
@@ -84,6 +94,16 @@ def _format_speed(bytes_per_sec: float) -> str:
     return format_speed(bytes_per_sec)
 
 
+def _format_bytes(num_bytes: float) -> str:
+    """Format cumulative byte count to human readable string."""
+    size = float(max(0, num_bytes))
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024.0 or unit == "TB":
+            return f"{size:.0f} B" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024.0
+    return "0 B"
+
+
 class NetworkStatsService:
     """Service to monitor network upload and download speeds using threading."""
 
@@ -98,7 +118,12 @@ class NetworkStatsService:
         self._cached_stats = {
             "download_speed": "0 B/s",
             "upload_speed": "0 B/s",
+            "download_bps": 0.0,
+            "upload_bps": 0.0,
             "total_bps": 0.0,
+            "total_download": "0 B",
+            "total_upload": "0 B",
+            "total_traffic": "0 B",
         }
 
     def start(self):
@@ -148,6 +173,9 @@ class NetworkStatsService:
                 "download_bps": 0.0,
                 "upload_bps": 0.0,
                 "total_bps": 0.0,
+                "total_download": "0 B",
+                "total_upload": "0 B",
+                "total_traffic": "0 B",
             }
             logger.debug("[NetworkStats] Stopped monitoring")
 
