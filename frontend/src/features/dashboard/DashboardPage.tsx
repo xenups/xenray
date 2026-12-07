@@ -1,8 +1,6 @@
-import { ArrowDown, ArrowUp, Power, RefreshCw, ShieldAlert } from 'lucide-react'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { Power, ShieldAlert } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
 import { useAppStore } from '@/stores/appStore'
-import type { ConnectionMode } from '@/types/ipc'
 
 function formatUptime(seconds: number): string {
   const hrs = Math.floor(seconds / 3600)
@@ -14,17 +12,12 @@ function formatUptime(seconds: number): string {
 export function DashboardPage() {
   const {
     connection,
-    stats,
     profiles,
-    pingResults,
     backendReady,
     backendError,
     setActivePage,
     connect,
     disconnect,
-    selectProfile,
-    pingProfile,
-    updateSettings,
     handleRestartBackend,
   } = useAppStore()
 
@@ -40,22 +33,7 @@ export function DashboardPage() {
     connection.state === 'disconnecting' ||
     connection.state === 'reconnecting'
 
-  const activePing = activeProfile ? pingResults[activeProfile.id] : undefined
-  const pingLabel = activePing
-    ? activePing.success && activePing.latency_ms !== null
-      ? `${activePing.latency_ms} ms`
-      : activePing.result || 'Failed'
-    : activeProfile?.latency != null
-      ? `${activeProfile.latency} ms`
-      : '—'
-
-  const buttonColor = isConnected
-    ? 'bg-emerald-600 text-white'
-    : isBusy
-      ? 'bg-amber-600 text-white'
-      : 'bg-violet-600 text-white'
-
-  const statusText = isConnected
+  const statusLabel = isConnected
     ? 'Connected'
     : connection.state === 'connecting'
       ? 'Connecting...'
@@ -74,31 +52,9 @@ export function DashboardPage() {
   }
 
   return (
-    <div className="flex h-full flex-col justify-between p-6">
-      {/* Top Bar */}
-      <header className="flex items-center justify-between gap-3">
-        <div className="text-xs text-zinc-500">
-          {connection.core_engine.toUpperCase()}
-          {connection.mode === 'vpn' ? ` · ${connection.tun_engine.toUpperCase()} TUN` : ' · Proxy'}
-        </div>
-
-        <GlassTabs<ConnectionMode>
-          aria-label="Connection mode"
-          value={connection.mode}
-          onValueChange={(mode) => {
-            void updateSettings({ connection_mode: mode })
-          }}
-          size="sm"
-          highlightClassName="bg-violet-600/80"
-          options={[
-            { value: 'proxy', label: 'Proxy' },
-            { value: 'vpn', label: 'VPN' },
-          ]}
-        />
-      </header>
-
+    <div className="relative flex h-full flex-col items-center justify-center px-6 pb-4 select-none">
       {backendError && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+        <div className="absolute inset-x-6 top-2 flex items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/50 px-3 py-2 text-xs text-rose-200">
           <div className="flex items-center gap-2 truncate">
             <ShieldAlert className="size-4 shrink-0 text-rose-400" />
             <span className="truncate">{backendError}</span>
@@ -109,81 +65,63 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Center Hero Button */}
-      <div className="mx-auto flex w-full max-w-xs flex-col items-center gap-5 text-center">
-        <GlassButton
-          size="xl"
-          material="tinted"
-          aria-label={isConnected ? 'Disconnect' : 'Connect'}
-          className={`size-28 !rounded-full !px-0 ${buttonColor}`}
-          disabled={!backendReady || (!activeProfile && !isConnected)}
-          onClick={handlePrimaryAction}
-        >
-          <Power className="size-10" />
-        </GlassButton>
+      {/* Soft ambient aura behind hero button */}
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute size-64 rounded-full blur-3xl transition-opacity duration-500 ${
+          isConnected
+            ? 'bg-purple-500/35 opacity-100'
+            : isBusy
+              ? 'bg-amber-500/25 opacity-90'
+              : 'bg-purple-700/15 opacity-60'
+        }`}
+      />
 
-        <div className="space-y-1">
-          <div className="text-lg font-semibold tracking-tight text-white">{statusText}</div>
-          <div className="text-xs text-zinc-400">
-            {connection.step ? connection.step : activeProfile ? activeProfile.name : 'No server selected'}
-          </div>
+      {/* Central Circular Power Button */}
+      <GlassButton
+        size="xl"
+        material="tinted"
+        aria-label={isConnected ? 'Disconnect' : 'Connect'}
+        disabled={!backendReady || (!activeProfile && !isConnected)}
+        onClick={handlePrimaryAction}
+        className={`relative z-10 !size-36 !rounded-full !px-0 transition-all duration-300 ${
+          isConnected
+            ? 'bg-gradient-to-b from-white to-purple-100 text-[#1e1435] shadow-[0_0_48px_rgba(168,85,247,0.55)]'
+            : isBusy
+              ? 'bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/40'
+              : 'bg-white/[0.06] text-white ring-1 ring-white/15 hover:bg-white/[0.1]'
+        }`}
+      >
+        <div className="flex flex-col items-center justify-center gap-1">
+          <Power className="size-8 stroke-[2.2]" />
+          <span className="text-[13px] font-semibold tracking-tight">{statusLabel}</span>
+          {isConnected && (
+            <span className="font-mono text-[11px] opacity-65">{formatUptime(connection.uptime_seconds)}</span>
+          )}
         </div>
+      </GlassButton>
 
-        <div className="flex w-full items-end gap-2 text-left">
-          <div className="min-w-0 flex-1">
-            <GlassSelect
-              label=""
-              placeholder={profiles.length === 0 ? 'Add a server first' : 'Select server'}
-              className="w-full"
-              value={activeProfile?.id ?? null}
-              onValueChange={(id) => {
-                if (id) void selectProfile(id)
-              }}
-              options={profiles.map((p) => ({
-                value: p.id,
-                label: p.name,
-              }))}
-            />
-          </div>
-          <GlassButton
-            size="lg"
-            aria-label="Test ping"
-            className="w-12 !px-0"
-            disabled={!activeProfile}
-            icon={<RefreshCw />}
-            onClick={() => activeProfile && void pingProfile(activeProfile.id)}
-          />
-        </div>
-
-        {profiles.length === 0 && (
-          <button
-            type="button"
-            onClick={() => setActivePage('servers')}
-            className="cursor-pointer text-xs text-violet-400 hover:text-violet-300"
-          >
-            + Add or import servers
-          </button>
+      {/* Active Server Name & Location */}
+      <button
+        type="button"
+        onClick={() => setActivePage('servers')}
+        className="relative z-10 mt-6 flex cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-1.5 transition-colors hover:bg-white/[0.04]"
+      >
+        <span className="text-xl font-semibold tracking-tight text-white">
+          {connection.step
+            ? connection.step
+            : activeProfile
+              ? activeProfile.name
+              : 'Select a Server'}
+        </span>
+        {activeProfile && (
+          <span className="text-xs text-zinc-400">
+            {[activeProfile.country || activeProfile.country_code?.toUpperCase(), activeProfile.city]
+              .filter(Boolean)
+              .join(', ') || activeProfile.protocol.toUpperCase()}
+          </span>
         )}
-      </div>
-
-      {/* Compact Footer Metrics */}
-      <footer className="flex items-center justify-between border-t border-white/6 pt-3 text-xs text-zinc-400">
-        <div className="flex items-center gap-4 font-mono">
-          <span className="flex items-center gap-1">
-            <ArrowDown className="size-3.5 text-emerald-400" />
-            {stats.download_speed}
-          </span>
-          <span className="flex items-center gap-1">
-            <ArrowUp className="size-3.5 text-violet-400" />
-            {stats.upload_speed}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-4 font-mono">
-          <span>{pingLabel}</span>
-          <span>{formatUptime(connection.uptime_seconds)}</span>
-        </div>
-      </footer>
+      </button>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ArrowLeft, ChevronRight, Globe, Route } from 'lucide-react'
 import { GlassTabs } from '@/components/liquid-glass'
 import { ChainsPage } from '@/features/chains/ChainsPage'
 import { DnsPage } from '@/features/dns/DnsPage'
@@ -8,20 +9,20 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { SubscriptionsPage } from '@/features/subscriptions/SubscriptionsPage'
 
 type ServersTab = 'servers' | 'subscriptions' | 'chains'
-type SettingsTab = 'general' | 'routing' | 'dns'
+type SettingsView = 'main' | 'routing' | 'dns'
 
 export function ServersHubPage() {
   const [tab, setTab] = useState<ServersTab>('servers')
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-white/6 px-6 py-3">
+      <div className="flex items-center justify-between border-b border-white/[0.05] px-5 py-2.5">
         <GlassTabs<ServersTab>
           aria-label="Servers section"
           value={tab}
           onValueChange={setTab}
           size="sm"
-          highlightClassName="bg-violet-600/80"
+          highlightClassName="bg-purple-600/80"
           options={[
             { value: 'servers', label: 'Servers' },
             { value: 'subscriptions', label: 'Subscriptions' },
@@ -39,29 +40,69 @@ export function ServersHubPage() {
 }
 
 export function SettingsHubPage() {
-  const [tab, setTab] = useState<SettingsTab>('general')
+  const [view, setView] = useState<SettingsView>('main')
+
+  if (view === 'routing' || view === 'dns') {
+    return (
+      <div className="flex h-full flex-col">
+        <div className="flex items-center gap-2 border-b border-white/[0.05] px-5 py-2.5">
+          <button
+            type="button"
+            onClick={() => setView('main')}
+            className="flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white"
+          >
+            <ArrowLeft className="size-3.5" />
+            <span>Back to Settings</span>
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {view === 'routing' ? <RoutingPage /> : <DnsPage />}
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-white/6 px-6 py-3">
-        <GlassTabs<SettingsTab>
-          aria-label="Settings section"
-          value={tab}
-          onValueChange={setTab}
-          size="sm"
-          highlightClassName="bg-violet-600/80"
-          options={[
-            { value: 'general', label: 'Settings' },
-            { value: 'routing', label: 'Routing' },
-            { value: 'dns', label: 'DNS' },
-          ]}
-        />
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden">
-        {tab === 'general' && <SettingsPage />}
-        {tab === 'routing' && <RoutingPage />}
-        {tab === 'dns' && <DnsPage />}
-      </div>
+    <div className="h-full overflow-y-auto px-5 pb-5 pt-2">
+      {/* Routing & Anti-Leak Bento Card (matches original XenRay Settings) */}
+      <section className="mb-4 rounded-xl border border-white/[0.06] bg-white/[0.03] p-4">
+        <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          Routing & Anti-Leak
+        </div>
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => setView('routing')}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.02] px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06]"
+          >
+            <div className="flex items-center gap-3">
+              <Route className="size-4 text-purple-400" />
+              <div>
+                <div className="text-sm font-medium text-white">Custom Routing Rules</div>
+                <div className="text-xs text-zinc-400">Configure domain, IP, and country routing rules</div>
+              </div>
+            </div>
+            <ChevronRight className="size-4 text-zinc-500" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setView('dns')}
+            className="flex w-full cursor-pointer items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.02] px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.06]"
+          >
+            <div className="flex items-center gap-3">
+              <Globe className="size-4 text-purple-400" />
+              <div>
+                <div className="text-sm font-medium text-white">DNS Management</div>
+                <div className="text-xs text-zinc-400">Configure custom DNS servers and resolution</div>
+              </div>
+            </div>
+            <ChevronRight className="size-4 text-zinc-500" />
+          </button>
+        </div>
+      </section>
+
+      <SettingsPage embedded />
     </div>
   )
 }

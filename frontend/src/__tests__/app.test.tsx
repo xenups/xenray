@@ -144,10 +144,10 @@ describe('XenRay Desktop App', () => {
     render(<App />)
 
     await waitFor(() => {
-      expect(screen.getByText('Core Ready')).toBeInTheDocument()
+      expect(screen.getByText('Frankfurt Edge')).toBeInTheDocument()
     })
 
-    expect(screen.getByRole('button', { name: /Connect/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
 
     // Navigate to Servers and verify profiles render
     fireEvent.click(screen.getByRole('button', { name: 'Servers' }))
@@ -166,23 +166,28 @@ describe('XenRay Desktop App', () => {
       expect(screen.getByRole('heading', { name: 'Chain Builder' })).toBeInTheDocument()
     })
 
-    // Navigate to Settings and verify Routing & DNS sub-tabs inside Settings
+    // Navigate to Settings and verify Routing & DNS inside Settings
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+      expect(screen.getByText('Custom Routing Rules')).toBeInTheDocument()
+      expect(screen.getByText('DNS Management')).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByRole('radio', { name: 'Routing' }))
+    fireEvent.click(screen.getByText('Custom Routing Rules'))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Routing' })).toBeInTheDocument()
     })
-    fireEvent.click(screen.getByRole('radio', { name: 'DNS' }))
+    fireEvent.click(screen.getByText('Back to Settings'))
+    fireEvent.click(screen.getByText('DNS Management'))
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'DNS' })).toBeInTheDocument()
     })
 
     // Navigate to remaining sidebar pages
+    fireEvent.click(screen.getByRole('button', { name: 'Statistics' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'NETWORK TRAFFIC' })).toBeInTheDocument()
+    })
     for (const [btn, heading] of [
-      ['Statistics', 'Statistics'],
       ['SNI Spoof', 'SNI Spoofing'],
       ['Logs', 'Logs'],
       ['LAN Sharing', 'LAN Sharing'],
@@ -196,9 +201,9 @@ describe('XenRay Desktop App', () => {
 
   it('invokes backend connection.connect when Connect is clicked', async () => {
     render(<App />)
-    await waitFor(() => expect(screen.getByText('Core Ready')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Frankfurt Edge')).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: /Connect/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'connection.connect' }))
     })

@@ -14,7 +14,7 @@ interface UpdateCheckResult {
   singbox?: { local_version?: string; latest_version?: string; has_update: boolean }
 }
 
-export function SettingsPage() {
+export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
   const { settings, updateSettings, reducedEffects, setReducedEffects, webgl2Supported } = useAppStore()
   const [proxyPort, setProxyPort] = useState(String(settings?.proxy_port ?? 10808))
   const [httpPort, setHttpPort] = useState(String(settings?.http_port ?? 10809))
@@ -58,11 +58,13 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      <header>
-        <h1 className="text-lg font-semibold text-white">Settings</h1>
-        <p className="text-xs text-zinc-400">Core engines, ports, language, and desktop preferences</p>
-      </header>
+    <div className={embedded ? 'flex flex-col gap-4' : 'flex h-full flex-col gap-4 overflow-y-auto p-6'}>
+      {!embedded && (
+        <header>
+          <h1 className="text-lg font-semibold text-white">Settings</h1>
+          <p className="text-xs text-zinc-400">Core engines, ports, language, and desktop preferences</p>
+        </header>
+      )}
 
       {/* Engine & Language */}
       <section className="grid grid-cols-1 gap-4 rounded-2xl border border-white/10 bg-[#12121b]/90 p-5 sm:grid-cols-2">

@@ -13,6 +13,7 @@
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
     "core:window:allow-center",
+    "core:window:allow-start-dragging",
     "dialog:default",
     "notification:default",
     "clipboard-manager:allow-read-text",
