@@ -80,33 +80,37 @@ export function DnsPage() {
         </button>
       </header>
 
-      <section className="flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
-        <input
-          type="text"
-          value={newServer}
-          onChange={(e) => setNewServer(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && addServer(newServer)}
-          placeholder="1.1.1.1 or https://dns.google/dns-query"
-          className="h-9 min-w-[200px] flex-1 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-purple-500/50"
-        />
-        <button
-          type="button"
-          onClick={() => addServer(newServer)}
-          className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/25 px-3 text-xs font-medium text-white transition-colors hover:bg-purple-600/40"
-        >
-          <Plus className="size-3.5" />
-          <span>{t('dns.add', 'Add')}</span>
-        </button>
-        {PRESET_DNS.map((preset) => (
+      <section className="flex flex-col gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={newServer}
+            onChange={(e) => setNewServer(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && addServer(newServer)}
+            placeholder="1.1.1.1 or https://dns.google/dns-query"
+            className="h-9 min-w-0 flex-1 rounded-xl border border-white/[0.08] bg-[#110f1a]/90 px-3.5 text-xs text-white placeholder:text-zinc-500 outline-none focus:border-purple-500/50"
+          />
           <button
-            key={preset.address}
             type="button"
-            onClick={() => addServer(preset.address, preset.protocol)}
-            className="flex h-9 cursor-pointer items-center rounded-xl border border-white/[0.08] bg-white/[0.05] px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.1] hover:text-white"
+            onClick={() => addServer(newServer)}
+            className="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-purple-500/35 bg-purple-600/25 px-3.5 text-xs font-medium text-white transition-colors hover:bg-purple-600/40"
           >
-            + {preset.label}
+            <Plus className="size-3.5" />
+            <span>{t('dns.add', 'Add')}</span>
           </button>
-        ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {PRESET_DNS.map((preset) => (
+            <button
+              key={preset.address}
+              type="button"
+              onClick={() => addServer(preset.address, preset.protocol)}
+              className="flex h-7 cursor-pointer items-center rounded-lg border border-white/[0.08] bg-white/[0.05] px-2.5 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/[0.1] hover:text-white"
+            >
+              + {preset.label}
+            </button>
+          ))}
+        </div>
       </section>
 
       <div className="space-y-1.5">

@@ -38,7 +38,7 @@ function CountryFlag({ code }: { code?: string }) {
   )
 }
 
-type SortMode = 'name' | 'latency'
+type SortMode = 'name_asc' | 'ping_asc' | 'ping_desc'
 type AddTab = 'link' | 'subscription' | 'raw'
 
 export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') => void }) {
@@ -59,7 +59,10 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
     t,
   } = useAppStore()
 
-  const sortMode: SortMode = settings?.sort_mode === 'latency' ? 'latency' : 'name'
+  const sortMode: SortMode =
+    settings?.sort_mode === 'ping_asc' || settings?.sort_mode === 'ping_desc'
+      ? settings.sort_mode
+      : 'name_asc'
   const [query, setQuery] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const [addTab, setAddTab] = useState<AddTab>('link')
@@ -103,10 +106,15 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
       : [...profiles]
 
     list.sort((a, b) => {
-      if (sortMode === 'latency') {
+      if (sortMode === 'ping_asc') {
         const la = pingResults[a.id]?.latency_ms ?? a.latency ?? 999999
         const lb = pingResults[b.id]?.latency_ms ?? b.latency ?? 999999
         return la - lb
+      }
+      if (sortMode === 'ping_desc') {
+        const la = pingResults[a.id]?.latency_ms ?? a.latency ?? -1
+        const lb = pingResults[b.id]?.latency_ms ?? b.latency ?? -1
+        return lb - la
       }
       return a.name.localeCompare(b.name)
     })
@@ -274,9 +282,21 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
             <button
               type="button"
               aria-label="Toggle sort order"
-              title={`${t('server_list.sort_label', 'Sort')}: ${sortMode === 'name' ? t('server_list.sort_name', 'Name') : t('server_list.sort_ping', 'Ping')}`}
-              onClick={() => void updateSettings({ sort_mode: sortMode === 'name' ? 'latency' : 'name' })}
-              className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+              title={`${t('server_list.sort_label', 'Sort')}: ${
+                sortMode === 'name_asc'
+                  ? t('server_list.sort_name', 'Name')
+                  : sortMode === 'ping_asc'
+                    ? `${t('server_list.sort_ping', 'Ping')} ↑`
+                    : `${t('server_list.sort_ping', 'Ping')} ↓`
+              }`}
+              onClick={() => {
+                const next: SortMode =
+                  sortMode === 'name_asc' ? 'ping_asc' : sortMode === 'ping_asc' ? 'ping_desc' : 'name_asc'
+                void updateSettings({ sort_mode: next })
+              }}
+              className={`flex size-8 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-white/[0.06] hover:text-white ${
+                sortMode === 'name_asc' ? 'text-zinc-300' : 'text-purple-300'
+              }`}
             >
               <ListFilter className="size-[18px]" />
             </button>
@@ -464,24 +484,23 @@ export function ServersPage({ onOpenTab }: { onOpenTab?: (tab: 'subscriptions') 
 
           <div key={addTab} className="animate-xenray-page mt-3 h-[132px] space-y-2.5">
             {addTab === 'link' && (
-              <GlassInput
-                size="md"
-                value={linkInput}
-                onValueChange={setLinkInput}
-                placeholder="vless://... or vmess://..."
-                className="w-full"
-                end={
-                  <button
-                    type="button"
-                    aria-label="Paste share link"
-                    title={t('common.paste', 'Paste')}
-                    onClick={() => void pasteFromClipboard(setLinkInput)}
-                    className="flex size-6 cursor-pointer items-center justify-center rounded-md text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    <ClipboardPaste className="size-3.5" />
-                  </button>
-                }
-              />
+              <div className="relative h-full">
+                <textarea
+                  value={linkInput}
+                  onChange={(e) => setLinkInput(e.target.value)}
+                  placeholder="vless://... or vmess://..."
+                  className="h-full w-full resize-none rounded-xl border border-white/12 bg-black/40 p-2.5 pe-9 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
+                />
+                <button
+                  type="button"
+                  aria-label="Paste share link"
+                  title={t('common.paste', 'Paste')}
+                  onClick={() => void pasteFromClipboard(setLinkInput)}
+                  className="absolute end-2 top-2 flex size-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/[0.06] text-zinc-300 transition-colors hover:bg-white/15 hover:text-white"
+                >
+                  <ClipboardPaste className="size-3.5" />
+                </button>
+              </div>
             )}
 
             {addTab === 'subscription' && (
