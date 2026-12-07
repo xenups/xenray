@@ -1,5 +1,6 @@
 import { GlassStyles } from '@/components/liquid-glass'
 import { GlassToaster } from '@/components/liquid-glass/glass-toast'
+import { AdminDialog } from '@/components/xenray/AdminDialog'
 import { CloseDialog } from '@/components/xenray/CloseDialog'
 import { Sidebar } from '@/components/xenray/Sidebar'
 import { TitleBar } from '@/components/xenray/TitleBar'
@@ -36,6 +37,7 @@ function AppShell() {
         </main>
       </div>
       <CloseDialog />
+      <AdminDialog />
     </div>
   )
 }

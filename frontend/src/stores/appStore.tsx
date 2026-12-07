@@ -17,6 +17,7 @@ import {
   hideToTray,
   isTauriRuntime,
   quitApp,
+  relaunchAsAdmin,
   restartBackend,
   subscribeBackendEvents,
   subscribeWindowCloseRequested,
@@ -61,6 +62,11 @@ interface AppContextValue {
   webgl2Supported: boolean
   closeDialogOpen: boolean
   setCloseDialogOpen: (open: boolean) => void
+  adminPromptOpen: boolean
+  setAdminPromptOpen: (open: boolean) => void
+  adminPromptReason: string
+  requireAdminPrompt: (reason: string) => void
+  handleRelaunchAsAdmin: () => Promise<void>
   t: (key: string, fallback?: string) => string
   refreshAll: () => Promise<void>
   refreshProfiles: () => Promise<void>
@@ -164,6 +170,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [appVersion, setAppVersion] = useState('0.4.6')
   const [isAdmin, setIsAdmin] = useState(false)
   const [closeDialogOpen, setCloseDialogOpen] = useState(false)
+  const [adminPromptOpen, setAdminPromptOpen] = useState(false)
+  const [adminPromptReason, setAdminPromptReason] = useState('')
 
   const settingsRef = useRef<AppSettings | null>(null)
   settingsRef.current = settings
@@ -368,6 +376,21 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     [translations],
   )
 
+  const requireAdminPrompt = useCallback((reason: string) => {
+    setAdminPromptReason(reason)
+    setAdminPromptOpen(true)
+  }, [])
+
+  const handleRelaunchAsAdmin = useCallback(async () => {
+    try {
+      await relaunchAsAdmin()
+      setAdminPromptOpen(false)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      toast.error({ title: 'Administrator elevation failed', description: msg })
+    }
+  }, [])
+
   const connect = useCallback(async (profileId?: string, mode?: ConnectionMode) => {
     try {
       await backendCall('connection.connect', {
@@ -376,9 +399,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Connect failed'
-      toast.error({ title: 'Unable to connect', description: msg })
+      const code = (err as { code?: string })?.code
+      if (code === 'ERR_ADMIN_REQUIRED' || msg.toLowerCase().includes('administrator')) {
+        requireAdminPrompt(msg)
+      } else {
+        toast.error({ title: 'Unable to connect', description: msg })
+      }
     }
-  }, [])
+  }, [requireAdminPrompt])
 
   const disconnect = useCallback(async () => {
     try {
@@ -529,6 +557,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       webgl2Supported,
       closeDialogOpen,
       setCloseDialogOpen,
+      adminPromptOpen,
+      setAdminPromptOpen,
+      adminPromptReason,
+      requireAdminPrompt,
+      handleRelaunchAsAdmin,
       t,
       refreshAll,
       refreshProfiles,
@@ -565,6 +598,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       setReducedEffects,
       webgl2Supported,
       closeDialogOpen,
+      adminPromptOpen,
+      adminPromptReason,
+      requireAdminPrompt,
+      handleRelaunchAsAdmin,
       t,
       refreshAll,
       refreshProfiles,

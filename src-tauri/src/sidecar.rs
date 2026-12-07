@@ -448,3 +448,42 @@ pub async fn app_hide_to_tray(app: AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+
+#[tauri::command]
+pub async fn app_relaunch_as_admin(
+    app: AppHandle,
+    state: tauri::State<'_, Arc<SidecarManager>>,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let exe_str = exe.to_string_lossy().replace('\'', "''");
+        let cmd_arg = format!("/c timeout /t 1 /nobreak >nul & start \"\" \"{exe_str}\"");
+        let cmd_arg_escaped = cmd_arg.replace('\'', "''");
+        let ps_script = format!(
+            "Start-Process -FilePath 'cmd.exe' -ArgumentList '{cmd_arg_escaped}' -Verb RunAs -WindowStyle Hidden"
+        );
+
+        let status = tokio::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        if !status.success() {
+            return Err("Administrator elevation was cancelled or failed.".to_string());
+        }
+
+        state.shutdown().await;
+        app.exit(0);
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, state);
+        Err("Interactive elevation is only supported on Windows.".to_string())
+    }
+}

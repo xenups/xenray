@@ -405,3 +405,27 @@ def test_all_ui_commands_smoke(ipc_harness, monkeypatch):
     assert upd["app"]["latest_version"] == "99.0.0" or upd["app"]["latest_version"] is not None
     assert "xray" in upd and upd["xray"]["latest_version"] == "99.0.0"
     assert "singbox" in upd and upd["singbox"]["latest_version"] == "99.0.0"
+
+    # VPN connect without Administrator privileges must fail with ERR_ADMIN_REQUIRED
+    p_vpn = call(
+        "profiles.add",
+        {"name": "VPN Node", "config": {"outbounds": [{"protocol": "freedom"}]}},
+    )["profile"]
+    monkeypatch.setattr("src.backend.commands.connection.NetworkUtils.check_internet_connection", lambda: True)
+    proc_adapter_mock = type("Proc", (), {"is_elevated": staticmethod(lambda: False)})()
+    monkeypatch.setattr("src.backend.commands.connection.get_process_adapter", lambda: proc_adapter_mock)
+    req_vpn = "req-vpn-admin"
+    dispatcher.handle_line(
+        json.dumps(
+            {
+                "version": PROTOCOL_VERSION,
+                "id": req_vpn,
+                "type": "request",
+                "method": "connection.connect",
+                "payload": {"profile_id": p_vpn["id"], "mode": "vpn"},
+            }
+        )
+    )
+    vpn_resp = [m for m in read_messages() if m.get("type") == "response" and m.get("id") == req_vpn][-1]
+    assert vpn_resp["success"] is False
+    assert vpn_resp["error"]["code"] == "ERR_ADMIN_REQUIRED"

@@ -19,7 +19,7 @@ import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 
 interface UpdateCheckResult {
-  app?: { has_update: boolean; latest_version?: string }
+  app?: { has_update: boolean; current_version?: string; latest_version?: string; download_url?: string | null }
   xray?: { local_version?: string; latest_version?: string; has_update: boolean }
   singbox?: { local_version?: string; latest_version?: string; has_update: boolean }
 }
@@ -31,11 +31,22 @@ interface SettingsPageProps {
 }
 
 export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: SettingsPageProps) {
-  const { settings, appVersion, updateSettings, reducedEffects, setReducedEffects, webgl2Supported, t } = useAppStore()
+  const {
+    settings,
+    appVersion,
+    isAdmin,
+    updateSettings,
+    requireAdminPrompt,
+    reducedEffects,
+    setReducedEffects,
+    webgl2Supported,
+    t,
+  } = useAppStore()
   const [proxyPort, setProxyPort] = useState(String(settings?.proxy_port ?? 10808))
   const [httpPort, setHttpPort] = useState(String(settings?.http_port ?? 10809))
   const [updates, setUpdates] = useState<UpdateCheckResult | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
+  const [installingTarget, setInstallingTarget] = useState<'app' | 'xray' | 'singbox' | null>(null)
 
   if (!settings) {
     return <div className="p-5 text-xs text-zinc-400">{t('settings.loading', 'Loading settings...')}</div>
@@ -64,14 +75,32 @@ export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: Set
     }
   }
 
-  const handleInstallCore = async (target: 'xray' | 'singbox') => {
+  const handleInstallUpdate = async (target: 'app' | 'xray' | 'singbox') => {
+    setInstallingTarget(target)
     try {
-      await backendCall('updates.install', { target }, 120000)
-      toast.success({ title: `${target} updated` })
-      await handleCheckUpdates()
+      await backendCall(
+        'updates.install',
+        {
+          target,
+          ...(target === 'app' && updates?.app?.download_url
+            ? { download_url: updates.app.download_url }
+            : {}),
+        },
+        180000,
+      )
+      toast.success({ title: `${target === 'app' ? 'XenRay' : target} updated` })
+      if (target !== 'app') {
+        await handleCheckUpdates()
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Install failed'
-      toast.error({ title: 'Update failed', description: msg })
+      if (!isAdmin && msg.toLowerCase().includes('administrator')) {
+        requireAdminPrompt(msg)
+      } else {
+        toast.error({ title: 'Update failed', description: msg })
+      }
+    } finally {
+      setInstallingTarget(null)
     }
   }
 
@@ -102,7 +131,19 @@ export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: Set
               </span>
               <Switch
                 checked={settings.connection_mode === 'proxy'}
-                onChange={(checked) => void updateSettings({ connection_mode: checked ? 'proxy' : 'vpn' })}
+                onChange={(checked) => {
+                  const nextMode = checked ? 'proxy' : 'vpn'
+                  if (nextMode === 'vpn' && !isAdmin) {
+                    requireAdminPrompt(
+                      t(
+                        'admin_dialog.vpn_reason',
+                        'VPN (TUN) mode requires Administrator privileges to create the virtual network interface.',
+                      ),
+                    )
+                    return
+                  }
+                  void updateSettings({ connection_mode: nextMode })
+                }}
                 theme="dark"
                 color="#9333ea"
                 size="sm"
@@ -373,11 +414,22 @@ export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: Set
 
         {updates && (
           <div className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
-            <div className="rounded-lg border border-white/[0.05] bg-black/25 p-2.5">
-              <div className="font-medium text-white">XenRay</div>
-              <div className="mt-0.5 text-zinc-400">
-                {updates.app?.has_update ? `v${updates.app.latest_version}` : 'Latest'}
+            <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-black/25 p-2.5">
+              <div>
+                <div className="font-medium text-white">XenRay</div>
+                <div className="mt-0.5 text-zinc-400">
+                  {updates.app?.has_update ? `v${updates.app.latest_version}` : 'Latest'}
+                </div>
               </div>
+              {updates.app?.has_update && (
+                <GlassButton
+                  size="sm"
+                  className="w-7 !px-0"
+                  disabled={installingTarget !== null}
+                  icon={<Download className={installingTarget === 'app' ? 'animate-bounce' : ''} />}
+                  onClick={() => void handleInstallUpdate('app')}
+                />
+              )}
             </div>
             <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-black/25 p-2.5">
               <div>
@@ -385,7 +437,13 @@ export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: Set
                 <div className="mt-0.5 text-zinc-400">{updates.xray?.local_version ?? '—'}</div>
               </div>
               {updates.xray?.has_update && (
-                <GlassButton size="sm" className="w-7 !px-0" icon={<Download />} onClick={() => void handleInstallCore('xray')} />
+                <GlassButton
+                  size="sm"
+                  className="w-7 !px-0"
+                  disabled={installingTarget !== null}
+                  icon={<Download className={installingTarget === 'xray' ? 'animate-bounce' : ''} />}
+                  onClick={() => void handleInstallUpdate('xray')}
+                />
               )}
             </div>
             <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-black/25 p-2.5">
@@ -394,7 +452,13 @@ export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: Set
                 <div className="mt-0.5 text-zinc-400">{updates.singbox?.local_version ?? '—'}</div>
               </div>
               {updates.singbox?.has_update && (
-                <GlassButton size="sm" className="w-7 !px-0" icon={<Download />} onClick={() => void handleInstallCore('singbox')} />
+                <GlassButton
+                  size="sm"
+                  className="w-7 !px-0"
+                  disabled={installingTarget !== null}
+                  icon={<Download className={installingTarget === 'singbox' ? 'animate-bounce' : ''} />}
+                  onClick={() => void handleInstallUpdate('singbox')}
+                />
               )}
             </div>
           </div>

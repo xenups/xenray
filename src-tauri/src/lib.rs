@@ -25,6 +25,7 @@ pub fn run() {
             sidecar::backend_restart,
             sidecar::app_quit,
             sidecar::app_hide_to_tray,
+            sidecar::app_relaunch_as_admin,
         ])
         .setup(|app| {
             tray::setup_tray(app.handle())?;

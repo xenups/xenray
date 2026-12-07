@@ -7,6 +7,7 @@ from typing import Any
 
 from src.backend.protocol import ERR_NOT_FOUND, ERR_VALIDATION, ProtocolError
 from src.backend.runtime import BackendRuntime
+from src.platform.factory import get_process_adapter
 from src.utils.network_utils import NetworkUtils
 
 
@@ -27,6 +28,11 @@ def _resolve_profile_and_mode(runtime: BackendRuntime, payload: dict[str, Any]) 
     mode = payload.get("mode") or runtime.app_context.settings.get_connection_mode() or "proxy"
     if mode not in ("vpn", "proxy"):
         raise ProtocolError(ERR_VALIDATION, f"Invalid connection mode: {mode}")
+    if mode == "vpn" and not get_process_adapter().is_elevated():
+        raise ProtocolError(
+            "ERR_ADMIN_REQUIRED",
+            "VPN mode requires Administrator privileges. Please restart XenRay as Administrator.",
+        )
     return profile, mode
 
 

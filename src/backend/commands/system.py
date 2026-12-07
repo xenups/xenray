@@ -86,12 +86,30 @@ def handle_updates_check(runtime: BackendRuntime, payload: dict[str, Any]) -> di
 
 def handle_updates_install(runtime: BackendRuntime, payload: dict[str, Any]) -> dict[str, Any]:
     target = payload.get("target")
+    stop_cb = runtime.connection_manager.disconnect
+    if target == "app":
+        download_url = payload.get("download_url")
+        if not download_url:
+            has_update, _, _, download_url = AppUpdateService.check_for_updates()
+            if not has_update or not download_url:
+                raise ProtocolError(ERR_VALIDATION, "No application update download URL available")
+        zip_path = AppUpdateService.download_update(str(download_url))
+        if not zip_path:
+            raise ProtocolError(ERR_VALIDATION, "Failed to download application update")
+        ok = AppUpdateService.apply_update(zip_path, disconnect_callback=stop_cb)
+        if not ok:
+            raise ProtocolError(ERR_VALIDATION, "Failed to apply application update")
+        return {"target": "app", "installed": True}
     if target == "xray":
-        ok = XrayInstallerService.install()
-        return {"target": "xray", "installed": bool(ok)}
+        ok = XrayInstallerService.install(stop_service_callback=stop_cb)
+        if not ok:
+            raise ProtocolError(ERR_VALIDATION, "Failed to install Xray update (Administrator privileges may be required)")
+        return {"target": "xray", "installed": True}
     if target == "singbox":
-        ok = SingboxInstallerService.install()
-        return {"target": "singbox", "installed": bool(ok)}
+        ok = SingboxInstallerService.install(stop_service_callback=stop_cb)
+        if not ok:
+            raise ProtocolError(ERR_VALIDATION, "Failed to install sing-box update (Administrator privileges may be required)")
+        return {"target": "singbox", "installed": True}
     raise ProtocolError(ERR_VALIDATION, f"Unsupported update install target: {target}")
 
 

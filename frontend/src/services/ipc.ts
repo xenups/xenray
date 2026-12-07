@@ -46,6 +46,11 @@ export async function quitApp(): Promise<void> {
   await invoke('app_quit')
 }
 
+export async function relaunchAsAdmin(): Promise<void> {
+  if (!isTauriRuntime()) return
+  await invoke('app_relaunch_as_admin')
+}
+
 export async function subscribeBackendEvents(
   handler: (event: BackendEvent) => void,
 ): Promise<UnlistenFn> {

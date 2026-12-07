@@ -15,9 +15,11 @@ export function DashboardPage() {
     profiles,
     backendReady,
     backendError,
+    isAdmin,
     setActivePage,
     connect,
     disconnect,
+    requireAdminPrompt,
     handleRestartBackend,
     t,
   } = useAppStore()
@@ -52,6 +54,13 @@ export function DashboardPage() {
   const handlePrimaryAction = () => {
     if (isConnected || isDegraded || connection.state === 'connecting' || connection.state === 'reconnecting') {
       void disconnect()
+    } else if (connection.mode === 'vpn' && !isAdmin) {
+      requireAdminPrompt(
+        t(
+          'admin_dialog.vpn_reason',
+          'VPN (TUN) mode requires Administrator privileges to create the virtual network interface.',
+        ),
+      )
     } else {
       void connect(activeProfile?.id, connection.mode)
     }
