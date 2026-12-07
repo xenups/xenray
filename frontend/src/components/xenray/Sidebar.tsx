@@ -21,7 +21,7 @@ const NAV_ITEMS: NavItem[] = [
 ]
 
 export function Sidebar() {
-  const { activePage, setActivePage, settings, t } = useAppStore()
+  const { activePage, setActivePage, settings, reducedEffects, t } = useAppStore()
   const lanActive = Boolean(settings?.allow_lan)
   const navValue = NAV_ITEMS.some((i) => i.id === activePage) ? activePage : null
 
@@ -35,9 +35,9 @@ export function Sidebar() {
           if (next) setActivePage(next)
         }}
         data-glass-host=""
-        className="relative isolate flex flex-col items-center gap-2"
+        className="relative isolate flex flex-col items-center gap-2 rounded-2xl bg-white/[0.03] p-1"
       >
-        <GlassLens value={navValue} />
+        <GlassLens value={navValue} disabled={reducedEffects} />
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
           const selected = activePage === item.id
@@ -48,18 +48,20 @@ export function Sidebar() {
               value={item.id}
               aria-label={label}
               title={label}
-              className={`relative flex size-10 cursor-pointer items-center justify-center rounded-xl outline-none transition-colors select-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
-                selected ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
+              className={`relative flex size-10 cursor-pointer items-center justify-center rounded-xl transition-colors duration-200 outline-none [[data-glass-moving]_&]:transition-none select-none focus-visible:ring-2 focus-visible:ring-purple-500 ${
+                selected
+                  ? 'text-white [[data-glass-traveling]_&]:text-zinc-400'
+                  : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               {selected && (
                 <span
                   aria-hidden
-                  data-glass-selected=""
-                  className="pointer-events-none absolute inset-0 rounded-xl bg-purple-600/35 ring-1 ring-purple-400/35"
+                  data-glass-highlight=""
+                  className="pointer-events-none absolute inset-0 rounded-xl bg-purple-600/45 ring-1 ring-purple-400/40 [[data-glass-moving]_&]:opacity-0"
                 />
               )}
-              <span className="relative z-10 flex items-center justify-center">
+              <span className="relative z-20 flex items-center justify-center">
                 <Icon className="size-[18px]" />
               </span>
             </SegmentedControlItem>
