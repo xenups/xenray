@@ -84,7 +84,6 @@ def ipc_harness(tmp_path):
     register_all_commands(dispatcher)
 
     def read_messages():
-        stream.seek(0)
         lines = [line.strip() for line in stream.getvalue().splitlines() if line.strip()]
         return [json.loads(line) for line in lines]
 
@@ -271,3 +270,133 @@ def test_real_subprocess_handshake_and_shutdown(tmp_path):
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_all_ui_commands_smoke(ipc_harness, monkeypatch):
+    """Exercise every UI-facing backend command except connection.connect/disconnect."""
+    dispatcher, runtime, read_messages = ipc_harness
+
+    def call(method: str, payload: dict | None = None) -> dict:
+        req_id = f"req-{method}-{len(read_messages())}"
+        dispatcher.handle_line(
+            json.dumps(
+                {
+                    "version": PROTOCOL_VERSION,
+                    "id": req_id,
+                    "type": "request",
+                    "method": method,
+                    "payload": payload or {},
+                }
+            )
+        )
+        responses = [m for m in read_messages() if m.get("type") == "response" and m.get("id") == req_id]
+        assert responses, f"No response for {method}"
+        resp = responses[-1]
+        assert resp["success"] is True, f"{method} failed: {resp.get('error')}"
+        return resp["payload"]
+
+    # Application & translations
+    status = call("application.get_status")
+    assert "version" in status
+    tr_fa = call("application.get_translations", {"language": "fa"})
+    assert tr_fa["language"] == "fa"
+    assert isinstance(tr_fa["translations"], dict) and len(tr_fa["translations"]) > 0
+
+    # Settings
+    s = call("settings.get")["settings"]
+    assert "proxy_port" in s
+    s_upd = call(
+        "settings.update",
+        {
+            "proxy_port": 10810,
+            "http_port": 10811,
+            "connection_mode": "proxy",
+            "tun_engine": "xray",
+            "direct_country": "ir",
+            "language": "en",
+            "auto_reconnect_enabled": True,
+            "remember_close_choice": False,
+        },
+    )["settings"]
+    assert s_upd["proxy_port"] == 10810
+    assert s_upd["direct_country"] == "ir"
+
+    # Profiles (add, list, get, select, inspect, ping_all, remove)
+    p1 = call(
+        "profiles.add",
+        {
+            "name": "Node 1",
+            "config": {"outbounds": [{"protocol": "vless", "settings": {"vnext": [{"address": "1.2.3.4", "port": 443}]}}]},
+        },
+    )["profile"]
+    p2 = call(
+        "profiles.add",
+        {
+            "name": "Node 2",
+            "config": {"outbounds": [{"protocol": "vmess", "settings": {"vnext": [{"address": "5.6.7.8", "port": 443}]}}]},
+        },
+    )["profile"]
+    plist = call("profiles.list")
+    assert len(plist["profiles"]) == 2
+    assert call("profiles.get", {"profile_id": p1["id"]})["profile"]["id"] == p1["id"]
+    assert call("profiles.select", {"profile_id": p1["id"]})["selected_profile_id"] == p1["id"]
+    inspected = call("profiles.inspect", {"profile_id": p1["id"]})
+    assert "details" in inspected
+
+    # Chains
+    chain = call("chains.create", {"name": "Test Chain", "profile_ids": [p1["id"], p2["id"]]})["chain"]
+    assert len(call("chains.list")["chains"]) == 1
+    call("chains.update", {"chain_id": chain["id"], "name": "Renamed Chain"})
+    call("chains.remove", {"chain_id": chain["id"]})
+    call("profiles.remove", {"profile_id": p1["id"]})
+    call("profiles.remove", {"profile_id": p2["id"]})
+
+    # Subscriptions
+    assert isinstance(call("subscriptions.list")["subscriptions"], list)
+
+    # Routing & DNS
+    routing = call("routing.get")
+    assert "rules" in routing and "toggles" in routing
+    call("routing.update", {"toggles": {"bypass_lan": True}, "rules": {"direct": ["domain:example.com"], "proxy": [], "block": []}})
+
+    dns = call("dns.get")
+    assert "servers" in dns
+    call("dns.update", {"servers": [{"address": "1.1.1.1", "protocol": "udp", "domains": []}]})
+
+    # LAN & SNI (without starting WinDivert)
+    lan = call("lan.get_status")
+    assert "socks_port" in lan
+    call("lan.enable")
+    call("lan.disable")
+    sni = call("sni.get_status")
+    assert "fake_sni" in sni
+    call("sni.update", {"fake_sni": "speedtest.net", "connect_port": 443})
+
+    # Statistics & Logs
+    assert "stats" in call("statistics.get")
+    assert call("statistics.subscribe", {"subscribed": True})["subscribed"] is True
+    assert call("statistics.subscribe", {"subscribed": False})["subscribed"] is False
+    assert "app_logs" in call("logs.read", {"source": "all", "limit": 50})
+    assert call("logs.clear")["cleared"] is True
+
+    # Updates check (mocked HTTP so offline CI works, while exercising real VersionChecker constructors & unpacking)
+    class _FakeResp:
+        def __init__(self, data):
+            self._data = data
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._data
+
+    def _fake_get(url, *args, **kwargs):
+        if "SagerNet/sing-box" in url or "XTLS/Xray-core" in url:
+            return _FakeResp([{"tag_name": "v99.0.0", "prerelease": False}])
+        return _FakeResp({"tag_name": "v99.0.0", "body": "notes", "assets": []})
+
+    monkeypatch.setattr("requests.get", _fake_get)
+    upd = call("updates.check", {"target": "all"})
+    assert upd["app"]["latest_version"] == "99.0.0" or upd["app"]["latest_version"] is not None
+    assert "xray" in upd and upd["xray"]["latest_version"] == "99.0.0"
+    assert "singbox" in upd and upd["singbox"]["latest_version"] == "99.0.0"

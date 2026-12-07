@@ -7,7 +7,7 @@ from typing import Any
 
 from src.backend.protocol import ERR_VALIDATION, ProtocolError
 from src.backend.runtime import BackendRuntime
-from src.core.constants import EARLY_LOG_FILE, XRAY_LOG_FILE
+from src.core.constants import EARLY_LOG_FILE, XRAY_EXECUTABLE, XRAY_LOG_FILE
 from src.services.installer.app_update_service import AppUpdateService
 from src.services.installer.singbox_installer import SingboxInstallerService
 from src.services.installer.singbox_version_checker import SingboxVersionChecker
@@ -53,20 +53,20 @@ def handle_updates_check(runtime: BackendRuntime, payload: dict[str, Any]) -> di
     result: dict[str, Any] = {}
 
     if target in ("all", "app"):
-        has_update, latest, notes, url = AppUpdateService.check_for_updates()
+        has_update, current_ver, latest, url = AppUpdateService.check_for_updates()
         result["app"] = {
             "has_update": has_update,
+            "current_version": current_ver,
             "latest_version": latest,
-            "release_notes": notes,
             "download_url": url,
         }
 
     if target in ("all", "xray"):
-        checker = XrayVersionChecker()
+        checker = XrayVersionChecker(executable_path=XRAY_EXECUTABLE)
         local_ver = checker.get_local_version()
-        has_update, latest, _ = checker.check_for_updates()
+        has_update, current_ver, latest = checker.check_for_updates()
         result["xray"] = {
-            "local_version": local_ver,
+            "local_version": local_ver or current_ver,
             "latest_version": latest,
             "has_update": has_update,
         }
@@ -74,9 +74,9 @@ def handle_updates_check(runtime: BackendRuntime, payload: dict[str, Any]) -> di
     if target in ("all", "singbox"):
         checker = SingboxVersionChecker()
         local_ver = checker.get_local_version()
-        has_update, latest, _ = checker.check_for_updates()
+        has_update, current_ver, latest = checker.check_for_updates()
         result["singbox"] = {
-            "local_version": local_ver,
+            "local_version": local_ver or current_ver,
             "latest_version": latest,
             "has_update": has_update,
         }

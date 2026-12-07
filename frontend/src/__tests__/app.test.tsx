@@ -31,6 +31,29 @@ vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({
 describe('XenRay Desktop App', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    if (!Element.prototype.getAnimations) {
+      Element.prototype.getAnimations = () => []
+    }
+    if (!globalThis.ResizeObserver) {
+      globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    }
+    if (!window.matchMedia) {
+      window.matchMedia = () =>
+        ({
+          matches: false,
+          media: '',
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }) as unknown as MediaQueryList
+    }
     ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
 
     mockListen.mockResolvedValue(() => {})
@@ -126,6 +149,44 @@ describe('XenRay Desktop App', () => {
             return { enabled: false, running: false, fake_sni: 'speedtest.net', connect_ip: '1.1.1.1', connect_port: 443, listen_host: '127.0.0.1', listen_port: 8443 }
           case 'logs.read':
             return { app_logs: ['[INFO] XenRay started'], core_logs: [] }
+          case 'logs.clear':
+            return { cleared: true }
+          case 'updates.check':
+            return {
+              app: { has_update: false, current_version: '0.4.6', latest_version: '0.4.6', download_url: null },
+              xray: { local_version: '25.1.1', latest_version: '25.1.1', has_update: false },
+              singbox: { local_version: '1.11.0', latest_version: '1.11.0', has_update: false },
+            }
+          case 'settings.update':
+            return {
+              settings: {
+                proxy_port: 10808,
+                http_port: 10809,
+                connection_mode: 'proxy',
+                theme_mode: 'dark',
+                language: 'en',
+                sort_mode: 'name',
+                routing_country: 'ir',
+                direct_country: 'ir',
+                remember_close_choice: false,
+                auto_reconnect_enabled: true,
+                cipher_suites: 'default',
+                core_engine: 'xray',
+                tun_engine: 'xray',
+                allow_lan: false,
+                last_selected_profile_id: 'p1',
+              },
+            }
+          case 'profiles.inspect':
+            return { profile_id: 'p1', details: { protocol: 'vless' } }
+          case 'routing.update':
+            return { rules: { direct: ['domain:example.com'], proxy: [], block: [] }, toggles: { bypass_lan: true }, routing_country: 'ir', direct_country: 'ir' }
+          case 'dns.update':
+            return { servers: [{ address: '1.1.1.1', protocol: 'udp', domains: [] }] }
+          case 'lan.enable':
+            return { enabled: true, lan_ip: '192.168.1.50', socks_port: 10808, http_port: 10809, proxy_uri: 'socks5://192.168.1.50:10808', qr_base64: null }
+          case 'sni.update':
+            return { enabled: false, running: false, fake_sni: 'speedtest.net', connect_ip: '1.1.1.1', connect_port: 443, listen_host: '127.0.0.1', listen_port: 8443 }
           case 'connection.connect':
             return { initiated: true }
           default:
@@ -207,5 +268,124 @@ describe('XenRay Desktop App', () => {
     await waitFor(() => {
       expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'connection.connect' }))
     })
+  })
+
+  it('exercises all UI controls and IPC payloads across every page', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByText('Frankfurt Edge')).toBeInTheDocument())
+
+    // 1. Servers: search, sort, ping all, add dialog, inspect
+    fireEvent.click(screen.getByRole('radio', { name: 'Servers' }))
+    await waitFor(() => expect(screen.getByText('Tokyo Relay')).toBeInTheDocument())
+
+    fireEvent.input(screen.getByPlaceholderText(/Search/i), { target: { value: 'Tokyo' } })
+    await waitFor(() => expect(screen.queryByText('Frankfurt Edge')).not.toBeInTheDocument())
+    fireEvent.input(screen.getByPlaceholderText(/Search/i), { target: { value: '' } })
+
+    fireEvent.click(screen.getByTitle('Toggle sort order'))
+    fireEvent.click(screen.getByRole('button', { name: 'Ping all servers' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'profiles.ping_all' })),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inspect Frankfurt Edge' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'backend_call',
+        expect.objectContaining({ method: 'profiles.inspect', payload: { profile_id: 'p1' } }),
+      ),
+    )
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add server' }))
+    fireEvent.input(screen.getByPlaceholderText('vless://... or vmess://...'), {
+      target: { value: 'vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443#Demo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'profiles.add' })),
+    )
+
+    // 2. Subscriptions: import
+    fireEvent.click(screen.getByRole('radio', { name: 'Subscriptions' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Subscriptions' })).toBeInTheDocument())
+    fireEvent.input(screen.getByPlaceholderText('https://example.com/sub'), {
+      target: { value: 'https://example.com/list.txt' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'subscriptions.import' })),
+    )
+
+    // 3. Chains: create
+    fireEvent.click(screen.getByRole('radio', { name: 'Chains' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chain Builder' })).toBeInTheDocument())
+    fireEvent.input(screen.getByPlaceholderText(/Chain name/i), { target: { value: 'Dual Hop' } })
+    fireEvent.click(screen.getByText('Frankfurt Edge'))
+    fireEvent.click(screen.getByText('Tokyo Relay'))
+    fireEvent.click(screen.getByRole('button', { name: /Create Chain/i }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'backend_call',
+        expect.objectContaining({ method: 'chains.create', payload: { name: 'Dual Hop', profile_ids: ['p1', 'p2'] } }),
+      ),
+    )
+
+    // 4. Settings: ports save, updates check, Routing & DNS
+    fireEvent.click(screen.getByRole('radio', { name: 'Settings' }))
+    await waitFor(() => expect(screen.getByText('Local Ports')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'settings.update' })),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'backend_call',
+        expect.objectContaining({ method: 'updates.check', payload: { target: 'all' } }),
+      ),
+    )
+    await waitFor(() => expect(screen.getByText('25.1.1')).toBeInTheDocument())
+
+    // Routing
+    fireEvent.click(screen.getByText('Custom Routing Rules'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Routing' })).toBeInTheDocument())
+    fireEvent.input(screen.getByPlaceholderText(/domain:example\.com/i), { target: { value: 'domain:test.org' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'routing.update' })),
+    )
+    fireEvent.click(screen.getByText('Back to Settings'))
+
+    // DNS
+    fireEvent.click(screen.getByText('DNS Management'))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'DNS' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: '+ Google' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save DNS' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'dns.update' })),
+    )
+
+    // 5. SNI, Logs, LAN
+    fireEvent.click(screen.getByRole('radio', { name: 'SNI Spoof' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'SNI Spoofing' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'sni.update' })),
+    )
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Logs' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Logs' })).toBeInTheDocument())
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear' })[0]!)
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'logs.clear' })),
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'LAN Sharing' }))
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'LAN Sharing' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() =>
+      expect(mockInvoke).toHaveBeenCalledWith('backend_call', expect.objectContaining({ method: 'lan.get_status' })),
+    )
   })
 })
