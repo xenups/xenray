@@ -65,49 +65,63 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Soft ambient aura behind hero button */}
-      <div
-        aria-hidden
-        className={`pointer-events-none absolute size-64 rounded-full blur-3xl transition-opacity duration-500 ${
-          isConnected
-            ? 'bg-purple-500/35 opacity-100'
-            : isBusy
-              ? 'bg-amber-500/25 opacity-90'
-              : 'bg-purple-700/15 opacity-60'
-        }`}
-      />
+      {/* Concentric Glow + Central Hero Button */}
+      <div className="relative flex items-center justify-center">
+        {/* Outer soft radial glow strictly centered on the button */}
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute size-64 rounded-full blur-3xl transition-all duration-700 ${
+            isConnected
+              ? 'scale-105 bg-purple-500/40 opacity-100'
+              : isBusy
+                ? 'scale-100 animate-pulse bg-amber-500/30 opacity-95'
+                : 'scale-95 bg-purple-600/15 opacity-70'
+          }`}
+        />
 
-      {/* Central Circular Power Button */}
-      <GlassButton
-        size="xl"
-        material="tinted"
-        aria-label={isConnected ? 'Disconnect' : 'Connect'}
-        disabled={!backendReady || (!activeProfile && !isConnected)}
-        onClick={handlePrimaryAction}
-        className={`relative z-10 !size-36 !rounded-full !px-0 transition-all duration-300 ${
-          isConnected
-            ? 'bg-gradient-to-b from-white to-purple-100 text-[#1e1435] shadow-[0_0_48px_rgba(168,85,247,0.55)]'
-            : isBusy
-              ? 'bg-amber-500/25 text-amber-100 ring-1 ring-amber-400/40'
-              : 'bg-white/[0.06] text-white ring-1 ring-white/15 hover:bg-white/[0.1]'
-        }`}
-      >
-        <div className="flex flex-col items-center justify-center gap-1">
-          <Power className="size-8 stroke-[2.2]" />
-          <span className="text-[13px] font-semibold tracking-tight">{statusLabel}</span>
-          {isConnected && (
-            <span className="font-mono text-[11px] opacity-65">{formatUptime(connection.uptime_seconds)}</span>
-          )}
-        </div>
-      </GlassButton>
+        {/* Inner crisp halo ring */}
+        <div
+          aria-hidden
+          className={`pointer-events-none absolute size-[186px] rounded-full transition-all duration-500 ${
+            isConnected
+              ? 'border border-purple-400/45 shadow-[0_0_55px_12px_rgba(168,85,247,0.38)]'
+              : isBusy
+                ? 'border border-amber-400/40 shadow-[0_0_40px_8px_rgba(245,158,11,0.25)]'
+                : 'border border-white/[0.08] shadow-[0_0_30px_rgba(109,40,217,0.16)]'
+          }`}
+        />
+
+        <GlassButton
+          size="xl"
+          material="tinted"
+          aria-label={isConnected ? 'Disconnect' : 'Connect'}
+          disabled={!backendReady || (!activeProfile && !isConnected)}
+          onClick={handlePrimaryAction}
+          className={`relative z-10 !size-44 !rounded-full !px-0 transition-all duration-300 ${
+            isConnected
+              ? 'bg-gradient-to-b from-white via-purple-50 to-purple-200 text-[#1b1133] shadow-[0_0_45px_rgba(192,132,252,0.5)]'
+              : isBusy
+                ? 'bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/40'
+                : 'bg-white/[0.06] text-white ring-1 ring-white/15 hover:bg-white/[0.1]'
+          }`}
+        >
+          <div className="flex flex-col items-center justify-center gap-1.5">
+            <Power className="size-10 stroke-[2.2]" />
+            <span className="text-sm font-semibold tracking-tight">{statusLabel}</span>
+            {isConnected && (
+              <span className="font-mono text-[11px] opacity-70">{formatUptime(connection.uptime_seconds)}</span>
+            )}
+          </div>
+        </GlassButton>
+      </div>
 
       {/* Active Server Name & Location */}
       <button
         type="button"
         onClick={() => setActivePage('servers')}
-        className="relative z-10 mt-6 flex cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-1.5 transition-colors hover:bg-white/[0.04]"
+        className="relative z-10 mt-7 flex cursor-pointer flex-col items-center gap-1 rounded-xl px-4 py-1.5 transition-colors hover:bg-white/[0.04]"
       >
-        <span className="text-xl font-semibold tracking-tight text-white">
+        <span className="text-lg font-semibold tracking-tight text-white">
           {connection.step
             ? connection.step
             : activeProfile

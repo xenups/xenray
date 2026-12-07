@@ -1,10 +1,34 @@
-import { useEffect } from 'react'
+import { useEffect, useId, useMemo } from 'react'
 import { ArrowDownLeft, ArrowUpDown, ArrowUpRight, Radio } from 'lucide-react'
 import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 
+interface Point {
+  x: number
+  y: number
+}
+
+function buildSmoothPath(points: Point[]): string {
+  if (points.length === 0) return ''
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)]
+    const p1 = points[i]
+    const p2 = points[i + 1]
+    const p3 = points[Math.min(points.length - 1, i + 2)]
+    const cp1x = p1.x + (p2.x - p0.x) / 6
+    const cp1y = p1.y + (p2.y - p0.y) / 6
+    const cp2x = p2.x - (p3.x - p1.x) / 6
+    const cp2y = p2.y - (p3.y - p1.y) / 6
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`
+  }
+  return d
+}
+
 export function StatisticsPage() {
   const { stats, statsHistory } = useAppStore()
+  const uid = useId().replace(/:/g, '')
 
   useEffect(() => {
     void backendCall('statistics.subscribe', { subscribed: true }).catch(() => {})
@@ -13,14 +37,47 @@ export function StatisticsPage() {
     }
   }, [])
 
-  const maxBps = Math.max(1024, ...statsHistory.map((p) => Math.max(p.downloadBps, p.uploadBps)))
+  const W = 500
+  const H = 160
+  const PAD_Y = 14
+
+  const { downLine, downArea, upLine, upArea, downLast, upLast } = useMemo(() => {
+    const series =
+      statsHistory.length >= 2
+        ? statsHistory
+        : [
+            { timestamp: 0, downloadBps: 0, uploadBps: 0 },
+            { timestamp: 1, downloadBps: 0, uploadBps: 0 },
+          ]
+
+    const maxBps = Math.max(1024, ...series.map((s) => Math.max(s.downloadBps, s.uploadBps)))
+    const usableH = H - PAD_Y * 2
+    const toY = (v: number) => H - PAD_Y - (v / maxBps) * usableH
+    const toX = (i: number) => (i / (series.length - 1)) * W
+
+    const dPts = series.map((s, i) => ({ x: toX(i), y: toY(s.downloadBps) }))
+    const uPts = series.map((s, i) => ({ x: toX(i), y: toY(s.uploadBps) }))
+
+    const dLine = buildSmoothPath(dPts)
+    const uLine = buildSmoothPath(uPts)
+
+    return {
+      downLine: dLine,
+      downArea: `${dLine} L ${W} ${H} L 0 ${H} Z`,
+      upLine: uLine,
+      upArea: `${uLine} L ${W} ${H} L 0 ${H} Z`,
+      downLast: dPts[dPts.length - 1],
+      upLast: uPts[uPts.length - 1],
+    }
+  }, [statsHistory])
+
   const totalSpeedLabel = stats.download_speed !== '0 B/s' ? stats.download_speed : stats.upload_speed
 
   return (
-    <div className="flex h-full flex-col gap-3.5 overflow-y-auto px-5 pb-5 pt-2">
+    <div className="flex h-full flex-col gap-3 overflow-y-auto px-5 pb-4 pt-2">
       <header className="flex items-center justify-between">
         <div>
-          <div className="text-xs text-zinc-400">Statistics</div>
+          <div className="text-[11px] text-zinc-400">Statistics</div>
           <h1 className="text-base font-bold tracking-wide text-white">NETWORK TRAFFIC</h1>
         </div>
         <div className="flex items-center gap-2 rounded-full border border-purple-500/35 bg-purple-950/35 px-3 py-1 text-xs font-semibold text-white">
@@ -30,80 +87,115 @@ export function StatisticsPage() {
       </header>
 
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3.5">
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="flex size-6 items-center justify-center rounded-full bg-purple-500/20 text-purple-400">
               <ArrowDownLeft className="size-3.5" />
             </span>
             <span>Download</span>
           </div>
-          <div className="mt-2.5 font-mono text-base font-bold text-white">{stats.download_speed}</div>
-          <div className="mt-1 text-[11px] text-zinc-500">Session: {stats.total_download ?? '0 B'}</div>
+          <div className="mt-2 font-mono text-sm font-bold text-white">{stats.download_speed}</div>
+          <div className="mt-0.5 text-[11px] text-zinc-500">Session: {stats.total_download ?? '0 B'}</div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3.5">
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="flex size-6 items-center justify-center rounded-full bg-cyan-500/20 text-cyan-400">
               <ArrowUpRight className="size-3.5" />
             </span>
             <span>Upload</span>
           </div>
-          <div className="mt-2.5 font-mono text-base font-bold text-white">{stats.upload_speed}</div>
-          <div className="mt-1 text-[11px] text-zinc-500">Session: {stats.total_upload ?? '0 B'}</div>
+          <div className="mt-2 font-mono text-sm font-bold text-white">{stats.upload_speed}</div>
+          <div className="mt-0.5 text-[11px] text-zinc-500">Session: {stats.total_upload ?? '0 B'}</div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3.5">
+        <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] p-3">
           <div className="flex items-center gap-2 text-xs text-zinc-400">
             <span className="flex size-6 items-center justify-center rounded-full bg-violet-500/20 text-violet-400">
               <ArrowUpDown className="size-3.5" />
             </span>
             <span>Total</span>
           </div>
-          <div className="mt-2.5 font-mono text-base font-bold text-cyan-400">
-            {stats.total_download ?? '0 B'}
-          </div>
-          <div className="mt-1 text-[11px] text-zinc-500">Up: {stats.total_upload ?? '0 B'}</div>
+          <div className="mt-2 font-mono text-sm font-bold text-cyan-400">{stats.total_download ?? '0 B'}</div>
+          <div className="mt-0.5 text-[11px] text-zinc-500">Up: {stats.total_upload ?? '0 B'}</div>
         </div>
       </div>
 
-      <section className="flex min-h-[180px] flex-1 flex-col rounded-xl border border-white/[0.06] bg-white/[0.03] p-4">
-        <div className="mb-3 flex items-center justify-between text-xs">
-          <span className="font-medium text-white">Real-Time Traffic Wave Stream</span>
+      {/* Glowing Dual-Spline Area Chart */}
+      <section className="relative flex min-h-[190px] flex-1 flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.03] to-purple-950/10 p-4">
+        <div className="mb-2 flex items-center justify-between text-xs">
+          <span className="font-medium text-white">Real-Time Throughput</span>
           <div className="flex items-center gap-3 text-[11px] text-zinc-400">
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-purple-500" />
+              <span className="size-2 rounded-full bg-purple-400 shadow-[0_0_8px_#a855f7]" />
               Download
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-cyan-400" />
+              <span className="size-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]" />
               Upload
             </span>
           </div>
         </div>
 
-        <div className="flex flex-1 items-end gap-1 pt-2">
-          {statsHistory.length === 0 ? (
-            <div className="flex w-full items-center justify-center self-center text-xs text-zinc-500">
-              Connect to a server to stream traffic telemetry.
-            </div>
-          ) : (
-            statsHistory.map((pt, idx) => {
-              const downPct = Math.max(6, Math.round((pt.downloadBps / maxBps) * 100))
-              const upPct = Math.max(6, Math.round((pt.uploadBps / maxBps) * 100))
-              return (
-                <div key={`${pt.timestamp}-${idx}`} className="flex h-full flex-1 items-end gap-0.5">
-                  <div
-                    className="w-1/2 rounded-t bg-gradient-to-t from-purple-700/40 to-purple-500 transition-all"
-                    style={{ height: `${downPct}%` }}
-                  />
-                  <div
-                    className="w-1/2 rounded-t bg-gradient-to-t from-cyan-700/40 to-cyan-400 transition-all"
-                    style={{ height: `${upPct}%` }}
-                  />
-                </div>
-              )
-            })
-          )}
+        <div className="relative min-h-0 flex-1">
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible">
+            <defs>
+              <linearGradient id={`${uid}-down-fill`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#a855f7" stopOpacity="0.42" />
+                <stop offset="100%" stopColor="#a855f7" stopOpacity="0.0" />
+              </linearGradient>
+              <linearGradient id={`${uid}-up-fill`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.28" />
+                <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.0" />
+              </linearGradient>
+              <filter id={`${uid}-glow`} x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="3" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            {/* Subtle horizontal grid */}
+            {[0.25, 0.5, 0.75].map((frac) => (
+              <line
+                key={frac}
+                x1="0"
+                y1={H * frac}
+                x2={W}
+                y2={H * frac}
+                stroke="rgba(255,255,255,0.05)"
+                strokeDasharray="4 4"
+              />
+            ))}
+
+            {/* Area fills */}
+            <path d={downArea} fill={`url(#${uid}-down-fill)`} />
+            <path d={upArea} fill={`url(#${uid}-up-fill)`} />
+
+            {/* Glowing splines */}
+            <path
+              d={downLine}
+              fill="none"
+              stroke="#a855f7"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              filter={`url(#${uid}-glow)`}
+            />
+            <path
+              d={upLine}
+              fill="none"
+              stroke="#22d3ee"
+              strokeWidth="2"
+              strokeLinecap="round"
+              filter={`url(#${uid}-glow)`}
+            />
+
+            {/* Live tip dots */}
+            <circle cx={downLast.x} cy={downLast.y} r="3.5" fill="#e9d5ff" stroke="#a855f7" strokeWidth="2" />
+            <circle cx={upLast.x} cy={upLast.y} r="3" fill="#cffafe" stroke="#22d3ee" strokeWidth="2" />
+          </svg>
         </div>
       </section>
     </div>

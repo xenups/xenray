@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
-import { Check, FileUp, Info, Plus, RefreshCw, Search, Trash2, Zap } from 'lucide-react'
-import { GlassBadge, GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { Check, FileUp, Info, Play, Plus, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
   GlassDialogContent,
@@ -14,7 +14,7 @@ import { backendCall, isTauriRuntime } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 import type { ProfileSummary } from '@/types/ipc'
 
-type SortMode = 'name' | 'latency' | 'country'
+type SortMode = 'name' | 'latency'
 
 export function ServersPage() {
   const {
@@ -55,9 +55,6 @@ export function ServersPage() {
         const la = pingResults[a.id]?.latency_ms ?? a.latency ?? 999999
         const lb = pingResults[b.id]?.latency_ms ?? b.latency ?? 999999
         return la - lb
-      }
-      if (sortMode === 'country') {
-        return (a.country || 'ZZZ').localeCompare(b.country || 'ZZZ')
       }
       return a.name.localeCompare(b.name)
     })
@@ -129,67 +126,60 @@ export function ServersPage() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-4 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-white">Servers</h1>
-          <p className="text-xs text-zinc-400">{profiles.length} available profiles</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <GlassButton
-            size="md"
-            disabled={isPingingAll || profiles.length === 0}
-            icon={<RefreshCw className={isPingingAll ? 'animate-spin' : ''} />}
-            iconPosition="start"
-            onClick={() => void pingAllProfiles()}
-          >
-            {isPingingAll ? 'Testing...' : 'Ping All'}
-          </GlassButton>
-          <GlassButton size="md" icon={<FileUp />} iconPosition="start" onClick={() => void handleImportFile()}>
-            Import File
-          </GlassButton>
-          <GlassButton
-            size="md"
-            material="tinted"
-            className="bg-violet-600 text-white"
-            icon={<Plus />}
-            iconPosition="start"
-            onClick={() => setAddOpen(true)}
-          >
-            Add Server
-          </GlassButton>
-        </div>
-      </header>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex h-full flex-col gap-3 px-5 pb-4 pt-3">
+      {/* Compact Toolbar */}
+      <div className="flex items-center gap-2">
         <GlassInput
-          size="md"
+          size="sm"
           value={query}
           onValueChange={setQuery}
-          placeholder="Search servers, protocols, countries..."
+          placeholder={`Search ${profiles.length} servers...`}
           start={<Search className="text-zinc-400" />}
-          className="w-72"
+          className="min-w-0 flex-1"
         />
 
-        <GlassTabs<SortMode>
-          aria-label="Sort servers"
-          value={sortMode}
-          onValueChange={setSortMode}
-          size="md"
-          highlightClassName="bg-violet-600/80"
-          options={[
-            { value: 'name', label: 'Name' },
-            { value: 'latency', label: 'Latency' },
-            { value: 'country', label: 'Country' },
-          ]}
+        <button
+          type="button"
+          onClick={() => setSortMode((m) => (m === 'name' ? 'latency' : 'name'))}
+          className="h-8 shrink-0 cursor-pointer rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-medium text-zinc-300 transition-colors hover:bg-white/[0.08]"
+          title="Toggle sort order"
+        >
+          Sort: {sortMode === 'name' ? 'Name' : 'Ping'}
+        </button>
+
+        <GlassButton
+          size="sm"
+          aria-label="Ping all servers"
+          className="w-8 !px-0"
+          disabled={isPingingAll || profiles.length === 0}
+          icon={<RefreshCw className={isPingingAll ? 'animate-spin' : ''} />}
+          onClick={() => void pingAllProfiles()}
         />
+        <GlassButton
+          size="sm"
+          aria-label="Import config file"
+          className="w-8 !px-0"
+          icon={<FileUp />}
+          onClick={() => void handleImportFile()}
+        />
+        <GlassButton
+          size="sm"
+          material="tinted"
+          aria-label="Add server"
+          className="bg-purple-600 text-white"
+          icon={<Plus />}
+          iconPosition="start"
+          onClick={() => setAddOpen(true)}
+        >
+          Add
+        </GlassButton>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+      {/* Clean Server List */}
+      <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
         {filteredProfiles.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 text-sm text-zinc-500">
-            No servers match your filter. Add a link or import a subscription.
+          <div className="flex h-44 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.08] text-xs text-zinc-500">
+            No servers found. Click Add to import a link or config.
           </div>
         ) : (
           filteredProfiles.map((p) => {
@@ -213,56 +203,75 @@ export function ServersPage() {
               <div
                 key={p.id}
                 onClick={() => void selectProfile(p.id)}
-                className={`flex cursor-pointer items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors ${
+                onDoubleClick={() => void connect(p.id, connection.mode)}
+                className={`group flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
                   selected
-                    ? 'border-violet-500/40 bg-violet-500/12'
-                    : 'border-white/8 bg-[#12121b]/90 hover:border-white/15 hover:bg-white/[0.04]'
+                    ? 'border-purple-500/40 bg-purple-500/12'
+                    : 'border-white/[0.05] bg-white/[0.025] hover:border-white/[0.1] hover:bg-white/[0.045]'
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    {selected && <Check className="size-4 shrink-0 text-violet-400" />}
-                    <span className="truncate text-sm font-medium text-white">{p.name}</span>
-                    <GlassBadge className="bg-white/10 text-[11px] uppercase">{p.protocol || 'cfg'}</GlassBadge>
-                  </div>
-                  <div className="mt-1 flex items-center gap-3 text-xs text-zinc-400">
-                    <span>{p.country || p.country_code?.toUpperCase() || 'Unknown'}</span>
-                    {p.server && <span className="truncate font-mono text-zinc-500">{p.server}</span>}
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span
+                    className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
+                      selected ? 'bg-purple-500 text-white' : 'border border-white/15'
+                    }`}
+                  >
+                    {selected && <Check className="size-2.5 stroke-[3]" />}
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-medium text-white">{p.name}</span>
+                      <span className="shrink-0 rounded bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium uppercase text-zinc-400">
+                        {p.protocol || 'cfg'}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-zinc-500">
+                      {[p.country || p.country_code?.toUpperCase(), p.server].filter(Boolean).join(' · ') || 'Custom'}
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className={`min-w-[60px] text-right font-mono text-xs ${latencyColor}`}>{latencyText}</span>
-                  <GlassButton
-                    size="sm"
-                    aria-label={`Ping ${p.name}`}
-                    className="w-8 !px-0"
-                    icon={<Zap />}
+                <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
                     onClick={() => void pingProfile(p.id)}
-                  />
-                  <GlassButton
-                    size="sm"
-                    aria-label={`Inspect ${p.name}`}
-                    className="w-8 !px-0"
-                    icon={<Info />}
-                    onClick={() => void handleInspect(p)}
-                  />
-                  <GlassButton
-                    size="sm"
-                    material="tinted"
-                    className="bg-violet-600/80 text-white"
-                    onClick={() => void connect(p.id, connection.mode)}
+                    title="Test ping"
+                    className={`min-w-[54px] cursor-pointer rounded-md px-1.5 py-1 text-right font-mono text-[11px] hover:bg-white/[0.06] ${latencyColor}`}
                   >
-                    Connect
-                  </GlassButton>
+                    {latencyText}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={`Connect ${p.name}`}
+                    title="Connect"
+                    onClick={() => void connect(p.id, connection.mode)}
+                    className="flex size-7 cursor-pointer items-center justify-center rounded-lg bg-purple-600/20 text-purple-300 opacity-80 transition-all hover:bg-purple-600 hover:text-white group-hover:opacity-100"
+                  >
+                    <Play className="size-3.5 fill-current" />
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={`Inspect ${p.name}`}
+                    title="Details"
+                    onClick={() => void handleInspect(p)}
+                    className="hidden size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.08] hover:text-white group-hover:flex"
+                  >
+                    <Info className="size-3.5" />
+                  </button>
+
                   {!p.subscription_id && (
-                    <GlassButton
-                      size="sm"
+                    <button
+                      type="button"
                       aria-label={`Remove ${p.name}`}
-                      className="w-8 !px-0 text-rose-400"
-                      icon={<Trash2 />}
+                      title="Delete"
                       onClick={() => void handleRemove(p.id)}
-                    />
+                      className="hidden size-7 cursor-pointer items-center justify-center rounded-lg text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400 group-hover:flex"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
                   )}
                 </div>
               </div>
@@ -273,13 +282,13 @@ export function ServersPage() {
 
       {/* Add Server Dialog */}
       <GlassDialog open={addOpen} onOpenChange={setAddOpen}>
-        <GlassDialogContent className="max-w-lg p-6">
-          <GlassDialogTitle className="text-lg font-semibold text-white">Add Server</GlassDialogTitle>
-          <GlassDialogDescription className="mt-1 text-sm text-zinc-400">
-            Paste a VLESS, VMess, Trojan, Shadowsocks, or Hysteria2 link, or provide raw JSON config.
+        <GlassDialogContent className="max-w-md p-5">
+          <GlassDialogTitle className="text-base font-semibold text-white">Add Server</GlassDialogTitle>
+          <GlassDialogDescription className="mt-1 text-xs text-zinc-400">
+            Paste a VLESS, VMess, Trojan, Shadowsocks, or Hysteria2 link, or raw JSON config.
           </GlassDialogDescription>
 
-          <div className="mt-4 space-y-3">
+          <div className="mt-3.5 space-y-2.5">
             <GlassInput
               size="md"
               value={nameInput}
@@ -297,18 +306,18 @@ export function ServersPage() {
             <textarea
               value={manualConfigInput}
               onChange={(e) => setManualConfigInput(e.target.value)}
-              placeholder="Or paste raw Xray JSON config here..."
-              rows={4}
-              className="w-full rounded-2xl border border-white/12 bg-black/40 p-3 font-mono text-xs text-zinc-200 outline-none focus:border-violet-500/50"
+              placeholder="Or paste raw Xray JSON config..."
+              rows={3}
+              className="w-full rounded-xl border border-white/12 bg-black/40 p-2.5 font-mono text-xs text-zinc-200 outline-none focus:border-purple-500/50"
             />
           </div>
 
-          <div className="mt-5 flex justify-end gap-2">
+          <div className="mt-4 flex justify-end gap-2">
             <GlassButton size="md" onClick={() => setAddOpen(false)}>
               Cancel
             </GlassButton>
-            <GlassButton size="md" material="tinted" className="bg-violet-600 text-white" onClick={() => void handleAddProfile()}>
-              Save Server
+            <GlassButton size="md" material="tinted" className="bg-purple-600 text-white" onClick={() => void handleAddProfile()}>
+              Save
             </GlassButton>
           </div>
         </GlassDialogContent>
@@ -316,15 +325,15 @@ export function ServersPage() {
 
       {/* Inspect Server Dialog */}
       <GlassDialog open={inspectProfile !== null} onOpenChange={(o) => !o && setInspectProfile(null)}>
-        <GlassDialogContent className="max-w-lg p-6">
-          <GlassDialogTitle className="text-lg font-semibold text-white">
+        <GlassDialogContent className="max-w-md p-5">
+          <GlassDialogTitle className="text-base font-semibold text-white">
             {inspectProfile?.name ?? 'Server Details'}
           </GlassDialogTitle>
-          <pre className="mt-4 max-h-72 overflow-auto rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-xs text-zinc-300">
+          <pre className="mt-3 max-h-60 overflow-auto rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-[11px] text-zinc-300">
             {JSON.stringify(inspectDetails ?? { loading: true }, null, 2)}
           </pre>
-          <div className="mt-4 flex justify-end">
-            <GlassButton size="md" onClick={() => setInspectProfile(null)}>
+          <div className="mt-3 flex justify-end">
+            <GlassButton size="sm" onClick={() => setInspectProfile(null)}>
               Close
             </GlassButton>
           </div>

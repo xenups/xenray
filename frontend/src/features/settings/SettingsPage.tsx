@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Download, RefreshCw, Save } from 'lucide-react'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { backendCall } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
+import type { ConnectionMode } from '@/types/ipc'
 
 interface UpdateCheckResult {
   app?: { has_update: boolean; latest_version?: string }
@@ -66,8 +67,29 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
         </header>
       )}
 
-      {/* Engine & Language */}
-      <section className="grid grid-cols-1 gap-4 rounded-2xl border border-white/10 bg-[#12121b]/90 p-5 sm:grid-cols-2">
+      {/* Connection Mode & Engines */}
+      <section className="space-y-4 rounded-xl border border-white/[0.06] bg-white/[0.03] p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-sm font-medium text-white">Connection Mode</div>
+            <div className="text-xs text-zinc-400">System Proxy or full-device TUN VPN</div>
+          </div>
+          <GlassTabs<ConnectionMode>
+            aria-label="Connection mode"
+            value={settings.connection_mode}
+            onValueChange={(mode) => {
+              void updateSettings({ connection_mode: mode })
+            }}
+            size="sm"
+            highlightClassName="bg-purple-600/80"
+            options={[
+              { value: 'proxy', label: 'Proxy' },
+              { value: 'vpn', label: 'VPN' },
+            ]}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 border-t border-white/[0.06] pt-4 sm:grid-cols-2">
         <GlassSelect
           label="Language"
           className="w-full"
@@ -122,6 +144,7 @@ export function SettingsPage({ embedded = false }: { embedded?: boolean }) {
             { value: 'system', label: 'System' },
           ]}
         />
+        </div>
       </section>
 
       {/* Ports */}
