@@ -60,25 +60,27 @@ export function StatisticsPage() {
     }
   }, [statsHistory])
 
-  // Continuous 60fps fluid wave + real-time throughput tracking
+  // Calm, silky-smooth wave + real-time throughput tracking
   useEffect(() => {
     let rafId = 0
-    let lastShift = performance.now()
+    let lastFrame = performance.now()
+    let lastShift = lastFrame
     let phase = 0
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - lastShift) / 1000)
-      phase += dt * 3.2
+      const dt = Math.min(0.05, (now - lastFrame) / 1000)
+      lastFrame = now
+      phase += dt * 0.9
 
-      // Smoothly ease current speed toward latest backend telemetry
-      smoothDownRef.current += (targetDownRef.current - smoothDownRef.current) * 0.12
-      smoothUpRef.current += (targetUpRef.current - smoothUpRef.current) * 0.12
+      // Gentle exponential smoothing toward latest backend telemetry
+      smoothDownRef.current += (targetDownRef.current - smoothDownRef.current) * 0.045
+      smoothUpRef.current += (targetUpRef.current - smoothUpRef.current) * 0.045
 
-      // Shift the wave buffer continuously (~18 samples/sec) for silky motion
-      if (now - lastShift >= 55) {
+      // Calm horizontal flow (~3 samples/sec)
+      if (now - lastShift >= 320) {
         lastShift = now
-        const waveD = Math.max(0, smoothDownRef.current * (0.94 + 0.06 * Math.sin(phase)))
-        const waveU = Math.max(0, smoothUpRef.current * (0.94 + 0.06 * Math.cos(phase * 1.15)))
+        const waveD = Math.max(0, smoothDownRef.current * (0.97 + 0.03 * Math.sin(phase)))
+        const waveU = Math.max(0, smoothUpRef.current * (0.97 + 0.03 * Math.cos(phase * 1.1)))
         const buf = historyRef.current
         buf.push({ d: waveD, u: waveU })
         if (buf.length > SAMPLE_COUNT) buf.shift()
