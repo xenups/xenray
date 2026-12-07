@@ -5,6 +5,38 @@
   color-scheme: dark;
 }
 
+@keyframes xenray-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes xenray-breathe {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.animate-xenray-spin {
+  animation: xenray-spin 8s linear infinite;
+}
+
+.animate-xenray-spin-fast {
+  animation: xenray-spin 2.2s linear infinite;
+}
+
+.animate-xenray-breathe {
+  animation: xenray-breathe 3.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
