@@ -30,7 +30,9 @@ function buildSmoothPath(points: Point[]): string {
 const W = 500
 const H = 160
 const PAD_Y = 16
-const SAMPLE_COUNT = 36
+const VISIBLE_STEPS = 28
+const BUFFER_LEN = VISIBLE_STEPS + 3
+const STEP_MS = 450 // slow, calm horizontal pace (~12.6s across the chart) while rendering at 60fps
 
 export function StatisticsPage() {
   const { stats, statsHistory } = useAppStore()
@@ -41,9 +43,10 @@ export function StatisticsPage() {
   const smoothDownRef = useRef(0)
   const smoothUpRef = useRef(0)
   const historyRef = useRef<{ d: number; u: number }[]>(
-    Array.from({ length: SAMPLE_COUNT }, () => ({ d: 0, u: 0 })),
+    Array.from({ length: BUFFER_LEN }, () => ({ d: 0, u: 0 })),
   )
-  const [frameTick, setFrameTick] = useState(0)
+  const progressRef = useRef(0)
+  const [, setFrameTick] = useState(0)
 
   useEffect(() => {
     void backendCall('statistics.subscribe', { subscribed: true }).catch(() => {})
@@ -60,33 +63,32 @@ export function StatisticsPage() {
     }
   }, [statsHistory])
 
-  // Calm, silky-smooth wave + real-time throughput tracking
+  // 60fps sub-pixel scrolling spline at a calm horizontal pace
   useEffect(() => {
     let rafId = 0
     let lastFrame = performance.now()
-    let lastShift = lastFrame
     let phase = 0
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - lastFrame) / 1000)
+      const dtMs = Math.min(50, now - lastFrame)
       lastFrame = now
-      phase += dt * 0.9
+      phase += (dtMs / 1000) * 1.1
 
-      // Gentle exponential smoothing toward latest backend telemetry
-      smoothDownRef.current += (targetDownRef.current - smoothDownRef.current) * 0.045
-      smoothUpRef.current += (targetUpRef.current - smoothUpRef.current) * 0.045
+      // Smoothly ease toward latest telemetry every single frame
+      smoothDownRef.current += (targetDownRef.current - smoothDownRef.current) * 0.05
+      smoothUpRef.current += (targetUpRef.current - smoothUpRef.current) * 0.05
 
-      // Calm horizontal flow (~3 samples/sec)
-      if (now - lastShift >= 320) {
-        lastShift = now
+      progressRef.current += dtMs / STEP_MS
+      while (progressRef.current >= 1) {
+        progressRef.current -= 1
         const waveD = Math.max(0, smoothDownRef.current * (0.97 + 0.03 * Math.sin(phase)))
         const waveU = Math.max(0, smoothUpRef.current * (0.97 + 0.03 * Math.cos(phase * 1.1)))
         const buf = historyRef.current
         buf.push({ d: waveD, u: waveU })
-        if (buf.length > SAMPLE_COUNT) buf.shift()
-        setFrameTick((t) => (t + 1) % 100000)
+        if (buf.length > BUFFER_LEN) buf.shift()
       }
 
+      setFrameTick((t) => (t + 1) % 100000)
       rafId = requestAnimationFrame(loop)
     }
 
@@ -94,21 +96,26 @@ export function StatisticsPage() {
     return () => cancelAnimationFrame(rafId)
   }, [])
 
-  void frameTick
   const buf = historyRef.current
+  const progress = progressRef.current
+  const stepW = W / VISIBLE_STEPS
   const maxBps = Math.max(1024, ...buf.map((s) => Math.max(s.d, s.u)))
   const usableH = H - PAD_Y * 2
   const toY = (v: number) => H - PAD_Y - (v / maxBps) * usableH
-  const toX = (i: number) => (i / (buf.length - 1)) * W
+  const toX = (i: number) => (i - 1 - progress) * stepW
 
   const dPts = buf.map((s, i) => ({ x: toX(i), y: toY(s.d) }))
   const uPts = buf.map((s, i) => ({ x: toX(i), y: toY(s.u) }))
   const downLine = buildSmoothPath(dPts)
   const upLine = buildSmoothPath(uPts)
-  const downArea = `${downLine} L ${W} ${H} L 0 ${H} Z`
-  const upArea = `${upLine} L ${W} ${H} L 0 ${H} Z`
-  const downLast = dPts[dPts.length - 1]
-  const upLast = uPts[uPts.length - 1]
+  const firstX = dPts[0]?.x ?? 0
+  const lastX = dPts[dPts.length - 1]?.x ?? W
+  const downArea = `${downLine} L ${lastX.toFixed(1)} ${H} L ${firstX.toFixed(1)} ${H} Z`
+  const upArea = `${upLine} L ${lastX.toFixed(1)} ${H} L ${firstX.toFixed(1)} ${H} Z`
+
+  // Interpolated live tip at right edge x = W
+  const tipDownY = toY(smoothDownRef.current)
+  const tipUpY = toY(smoothUpRef.current)
 
   const totalSpeedLabel = stats.download_speed !== '0 B/s' ? stats.download_speed : stats.upload_speed
 
@@ -174,7 +181,7 @@ export function StatisticsPage() {
         </div>
       </div>
 
-      {/* Glowing Continuous Dual-Spline Area Chart */}
+      {/* Glowing 60fps Sub-Pixel Scrolling Dual-Spline Area Chart */}
       <section className="relative flex min-h-[190px] flex-1 flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.03] to-purple-950/10 p-4">
         <div className="mb-2 flex items-center justify-between text-xs">
           <span className="font-medium text-white">Real-Time Throughput</span>
@@ -190,9 +197,12 @@ export function StatisticsPage() {
           </div>
         </div>
 
-        <div className="relative min-h-0 flex-1">
-          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full overflow-visible">
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-full w-full">
             <defs>
+              <clipPath id={`${uid}-clip`}>
+                <rect x="0" y="0" width={W} height={H} />
+              </clipPath>
               <linearGradient id={`${uid}-down-fill`} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#a855f7" stopOpacity="0.42" />
                 <stop offset="100%" stopColor="#a855f7" stopOpacity="0.0" />
@@ -222,28 +232,30 @@ export function StatisticsPage() {
               />
             ))}
 
-            <path d={downArea} fill={`url(#${uid}-down-fill)`} />
-            <path d={upArea} fill={`url(#${uid}-up-fill)`} />
+            <g clipPath={`url(#${uid}-clip)`}>
+              <path d={downArea} fill={`url(#${uid}-down-fill)`} />
+              <path d={upArea} fill={`url(#${uid}-up-fill)`} />
 
-            <path
-              d={downLine}
-              fill="none"
-              stroke="#a855f7"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              filter={`url(#${uid}-glow)`}
-            />
-            <path
-              d={upLine}
-              fill="none"
-              stroke="#22d3ee"
-              strokeWidth="2"
-              strokeLinecap="round"
-              filter={`url(#${uid}-glow)`}
-            />
+              <path
+                d={downLine}
+                fill="none"
+                stroke="#a855f7"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                filter={`url(#${uid}-glow)`}
+              />
+              <path
+                d={upLine}
+                fill="none"
+                stroke="#22d3ee"
+                strokeWidth="2"
+                strokeLinecap="round"
+                filter={`url(#${uid}-glow)`}
+              />
+            </g>
 
-            <circle cx={downLast.x} cy={downLast.y} r="3.5" fill="#e9d5ff" stroke="#a855f7" strokeWidth="2" />
-            <circle cx={upLast.x} cy={upLast.y} r="3" fill="#cffafe" stroke="#22d3ee" strokeWidth="2" />
+            <circle cx={W - 4} cy={tipDownY} r="3.5" fill="#e9d5ff" stroke="#a855f7" strokeWidth="2" />
+            <circle cx={W - 4} cy={tipUpY} r="3" fill="#cffafe" stroke="#22d3ee" strokeWidth="2" />
           </svg>
         </div>
       </section>
