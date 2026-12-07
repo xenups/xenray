@@ -6,9 +6,11 @@ import os
 import queue
 import sys
 
-# Redirect stdout to stderr BEFORE importing any XenRay or third-party modules
-# so loguru/print sinks never write non-protocol text to the IPC stdout pipe.
-_PROTOCOL_STDOUT = sys.stdout
+# Duplicate OS fd 1 for exclusive IPC protocol output and redirect fd 1 -> stderr (fd 2)
+# so no print(), sys.__stdout__, C extension, or child process can corrupt JSON lines.
+_PROTO_FD = os.dup(1)
+os.dup2(2, 1)
+_PROTOCOL_STDOUT = os.fdopen(_PROTO_FD, "w", encoding="utf-8", buffering=1)
 sys.stdout = sys.stderr
 
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402

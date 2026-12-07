@@ -112,15 +112,29 @@ class BackendRuntime:
     @staticmethod
     def _serialize_profile(profile: dict[str, Any]) -> dict[str, Any]:
         """Return profile summary safe for frontend display (secrets redacted/omitted)."""
+        from src.core.country_translator import translate_city, translate_country
+
+        raw_code = str(profile.get("country_code") or "").strip()
+        raw_country = str(profile.get("country") or "").strip()
+        if raw_code:
+            full_country = translate_country(raw_code, fallback=raw_country or raw_code.upper())
+        elif len(raw_country) == 2 and raw_country.isalpha():
+            full_country = translate_country(raw_country, fallback=raw_country.upper())
+        else:
+            full_country = raw_country
+
+        raw_city = str(profile.get("city") or "").strip()
+        full_city = translate_city(raw_city) if raw_city else ""
+
         return {
             "id": profile.get("id"),
             "name": profile.get("name", "Unnamed"),
             "protocol": profile.get("protocol", ""),
             "server": profile.get("server", ""),
             "port": profile.get("port"),
-            "country": profile.get("country", ""),
-            "country_code": profile.get("country_code", ""),
-            "city": profile.get("city", ""),
+            "country": full_country,
+            "country_code": raw_code,
+            "city": full_city,
             "subscription_id": profile.get("subscription_id"),
             "is_chain": bool(profile.get("is_chain", False)),
             "latency": profile.get("latency"),

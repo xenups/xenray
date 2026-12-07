@@ -204,10 +204,10 @@ export function ServersPage() {
                 key={p.id}
                 onClick={() => void selectProfile(p.id)}
                 onDoubleClick={() => void connect(p.id, connection.mode)}
-                className={`group flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 transition-colors ${
+                className={`group flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 backdrop-blur-md transition-all ${
                   selected
-                    ? 'border-purple-500/40 bg-purple-500/12'
-                    : 'border-white/[0.05] bg-white/[0.025] hover:border-white/[0.1] hover:bg-white/[0.045]'
+                    ? 'border-purple-400/45 bg-purple-500/[0.15] shadow-[0_0_24px_rgba(168,85,247,0.16),inset_0_1px_0_rgba(255,255,255,0.14)]'
+                    : 'border-white/[0.08] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] hover:border-purple-400/25 hover:bg-white/[0.07]'
                 }`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
