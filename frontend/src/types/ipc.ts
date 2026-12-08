@@ -89,6 +89,7 @@ export interface AppSettings {
   routing_country: string
   direct_country: string
   remember_close_choice: boolean
+  startup_enabled: boolean
   auto_reconnect_enabled: boolean
   cipher_suites: string
   core_engine: string

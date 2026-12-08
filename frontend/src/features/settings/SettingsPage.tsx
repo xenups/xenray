@@ -346,6 +346,27 @@ export function SettingsPage({ embedded = false, onOpenRouting, onOpenDns }: Set
 
         <div className="flex items-center justify-between px-4 py-2.5">
           <div>
+            <div className="text-[13px] font-medium text-white">{t('settings.add_to_startup', 'Add to Startup')}</div>
+            <div className="text-[11px] text-zinc-500">{t('settings.add_to_startup_desc', 'Launch XenRay automatically on system login')}</div>
+          </div>
+          <Switch
+            checked={Boolean(settings.startup_enabled)}
+            onChange={(checked) => {
+              void updateSettings({ startup_enabled: checked }).then((ok) => {
+                if (ok) {
+                  toast.success({ title: t('settings.startup_saved', 'Startup setting updated') })
+                }
+              })
+            }}
+            theme="dark"
+            color="#9333ea"
+            size="sm"
+            label=""
+          />
+        </div>
+
+        <div className="flex items-center justify-between px-4 py-2.5">
+          <div>
             <div className="text-[13px] font-medium text-white">{t('settings.auto_reconnect', 'Auto Reconnect')}</div>
             <div className="text-[11px] text-zinc-500">{t('settings.auto_reconnect_desc', 'Recover dropped connections automatically')}</div>
           </div>

@@ -7,8 +7,43 @@ use tauri::{Emitter, Manager, WindowEvent};
 
 use crate::sidecar::SidecarManager;
 
+#[cfg(target_os = "windows")]
+fn wait_for_relaunch_parent_exit() {
+    let mut args = std::env::args();
+    while let Some(arg) = args.next() {
+        if arg == "--relaunch-wait-pid" {
+            if let Some(pid_str) = args.next() {
+                if let Ok(pid) = pid_str.parse::<u32>() {
+                    #[link(name = "kernel32")]
+                    extern "system" {
+                        fn OpenProcess(
+                            dw_desired_access: u32,
+                            b_inherit_handle: i32,
+                            dw_process_id: u32,
+                        ) -> isize;
+                        fn WaitForSingleObject(h_handle: isize, dw_milliseconds: u32) -> u32;
+                        fn CloseHandle(h_object: isize) -> i32;
+                    }
+                    const SYNCHRONIZE: u32 = 0x0010_0000;
+                    unsafe {
+                        let handle = OpenProcess(SYNCHRONIZE, 0, pid);
+                        if handle != 0 {
+                            WaitForSingleObject(handle, 10_000);
+                            CloseHandle(handle);
+                        }
+                    }
+                }
+            }
+            break;
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "windows")]
+    wait_for_relaunch_parent_exit();
+
     let sidecar_manager = Arc::new(SidecarManager::new());
 
     tauri::Builder::default()

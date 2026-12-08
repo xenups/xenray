@@ -6,6 +6,7 @@ operations to the Platform Layer (ISystemSettingsAdapter).
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -21,8 +22,17 @@ def _get_launch_details() -> tuple[str, str, str]:
     Returns:
         Tuple of (executable_path, arguments, single_string_command)
     """
+    host_exe = os.environ.get("XENRAY_HOST_EXE")
+    if host_exe and Path(host_exe).exists():
+        return host_exe, "", f'"{host_exe}"'
+
     if PlatformUtils.is_frozen():
-        exe = sys.executable
+        exe_path = Path(sys.executable)
+        if exe_path.name.lower() == "xenray-backend.exe":
+            sibling_host = exe_path.parent / "xenray.exe"
+            if sibling_host.exists():
+                exe_path = sibling_host
+        exe = str(exe_path)
         return exe, "", f'"{exe}"'
     else:
         python_exe = sys.executable

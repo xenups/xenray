@@ -161,9 +161,19 @@ def _enable_autostart(app_name: str, launch_command: str) -> tuple[bool, str]:
 
     if is_admin:
         try:
-            if getattr(sys, "frozen", False):
-                cwd = str(Path(sys.executable).parent)
-                exe = sys.executable
+            host_exe = os.environ.get("XENRAY_HOST_EXE")
+            if host_exe and Path(host_exe).exists():
+                cwd = str(Path(host_exe).parent)
+                exe = host_exe
+                argument_param = ""
+            elif getattr(sys, "frozen", False):
+                exe_path = Path(sys.executable)
+                if exe_path.name.lower() == "xenray-backend.exe":
+                    sibling_host = exe_path.parent / "xenray.exe"
+                    if sibling_host.exists():
+                        exe_path = sibling_host
+                cwd = str(exe_path.parent)
+                exe = str(exe_path)
                 argument_param = ""
             else:
                 cwd = str(Path(__file__).parent.parent.parent.parent)

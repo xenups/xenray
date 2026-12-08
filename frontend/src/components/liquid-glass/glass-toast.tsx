@@ -36,6 +36,8 @@ export type GlassToastProps = {
   children?: ReactNode
   /** What stands before the text, in place of the type's icon (an avatar, an app's mark). `null`: nothing. */
   icon?: ReactNode
+  /** Hide the corner close button when an explicit cancel button is already shown. */
+  hideCornerClose?: boolean
   /** Classes for the toast: `rounded-[22px]` by default. */
   className?: string
 } & Omit<ComponentProps<typeof Toast>, 'children' | 'className' | 'render' | 'style'>
@@ -387,14 +389,16 @@ export function GlassToaster({ children, gather = true, offset = 16, title, labe
       >
         {children ??
           ((item) => (
-            <GlassToast>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
-                <GlassToastTitle />
-                <GlassToastDescription />
-              </div>
-              {item.cancel && <GlassToastClose action={item.cancel.onCancel}>{item.cancel.label}</GlassToastClose>}
-              <GlassToastAction />
-            </GlassToast>
+            <AutoDismissToast item={item} toaster={toaster ?? pageToaster}>
+              <GlassToast hideCornerClose={Boolean(item.cancel)}>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+                  <GlassToastTitle />
+                  <GlassToastDescription />
+                </div>
+                {item.cancel && <GlassToastClose action={item.cancel.onCancel}>{item.cancel.label}</GlassToastClose>}
+                <GlassToastAction />
+              </GlassToast>
+            </AutoDismissToast>
           ))}
       </ToastRegion>
       {/* The list's header stands in the region itself, so the pointer on it is still on the stack: the toasts' timers wait. */}
@@ -535,8 +539,29 @@ function ToastHead({ shown, side, lift, title, less, clear, moved, onLess, onCle
   )
 }
 
+function AutoDismissToast({
+  item,
+  toaster,
+  children,
+}: {
+  item: ToastData<ReactNode>
+  toaster: typeof pageToaster
+  children: ReactNode
+}) {
+  useEffect(() => {
+    if (item.type === 'loading') return
+    const ms = typeof item.duration === 'number' && Number.isFinite(item.duration) ? item.duration : 4500
+    const timer = window.setTimeout(() => {
+      toaster.dismiss(item.id)
+    }, ms)
+    return () => window.clearTimeout(timer)
+  }, [item.id, item.type, item.duration, toaster])
+
+  return <>{children}</>
+}
+
 /** One toast: a pane of glass in the stack. Inside a `GlassToaster` only. */
-export function GlassToast({ children, icon, className = '', ...rest }: GlassToastProps) {
+export function GlassToast({ children, icon, hideCornerClose = false, className = '', ...rest }: GlassToastProps) {
   const glass = useContext(GlassContext)
   if (!glass) throw new Error('GlassToast must be used inside <GlassToaster>.')
   const inner = useRef<HTMLDivElement>(null)
@@ -640,7 +665,7 @@ export function GlassToast({ children, icon, className = '', ...rest }: GlassToa
       >
         <ToastContent icon={icon}>{children}</ToastContent>
       </div>
-      <ToastCorner />
+      {!hideCornerClose && <ToastCorner />}
     </Toast>
   )
 }

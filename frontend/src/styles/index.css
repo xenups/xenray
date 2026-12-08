@@ -49,6 +49,19 @@ body {
   animation: xenray-breathe 3.6s ease-in-out infinite;
 }
 
+@keyframes xenray-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-xenray-shimmer {
+  animation: xenray-shimmer 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 @keyframes xenray-page-enter {
   from {
     opacity: 0;

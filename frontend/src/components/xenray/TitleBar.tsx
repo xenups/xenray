@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { Minus, Shield, X } from 'lucide-react'
+import { Minus, X } from 'lucide-react'
+import xenrayLogo from '@/assets/xenray-logo.png'
 import { isTauriRuntime } from '@/services/ipc'
 import { useAppStore } from '@/stores/appStore'
 
@@ -25,7 +26,12 @@ export function TitleBar() {
       className="flex h-10 shrink-0 items-center justify-between px-4 select-none"
     >
       <div data-tauri-drag-region className="flex items-center gap-2">
-        <Shield className="size-4 text-violet-400" />
+        <img
+          src={xenrayLogo}
+          alt="XenRay"
+          draggable={false}
+          className="size-5 rounded-md object-contain drop-shadow-[0_0_8px_rgba(168,85,247,0.55)]"
+        />
         <span className="text-[13px] font-bold tracking-tight text-white">XenRay</span>
         <span className="text-[11px] text-zinc-500">v{appVersion}</span>
       </div>

@@ -78,7 +78,7 @@ interface AppContextValue {
   selectProfile: (profileId: string) => Promise<void>
   pingProfile: (profileId: string) => Promise<PingResultEvent | null>
   pingAllProfiles: () => Promise<void>
-  updateSettings: (patch: Partial<AppSettings> & { startup_enabled?: boolean }) => Promise<void>
+  updateSettings: (patch: Partial<AppSettings> & { startup_enabled?: boolean }) => Promise<boolean>
   handleRestartBackend: () => Promise<void>
   handleMinimizeToTray: (remember?: boolean) => Promise<void>
   handleQuitApp: () => Promise<void>
@@ -489,7 +489,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const updateSettings = useCallback(
-    async (patch: Partial<AppSettings> & { startup_enabled?: boolean }) => {
+    async (patch: Partial<AppSettings> & { startup_enabled?: boolean }): Promise<boolean> => {
       try {
         const res = await backendCall<{ settings: AppSettings }>('settings.update', patch as Record<string, unknown>)
         setSettings(res.settings)
@@ -505,9 +505,11 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
           document.documentElement.lang = patch.language
           document.documentElement.dir = patch.language === 'fa' ? 'rtl' : 'ltr'
         }
+        return true
       } catch (err) {
         const msg = err instanceof Error ? err.message : (err as { message?: string })?.message ?? 'Settings error'
         toast.error({ title: 'Failed to update settings', description: msg })
+        return false
       }
     },
     [],

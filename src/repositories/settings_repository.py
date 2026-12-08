@@ -143,6 +143,9 @@ class SettingsRepository:
     def set_remember_close_choice(self, enabled: bool) -> None:
         self._write("remember_close.txt", "true" if enabled else "false")
 
+    def get_startup_enabled(self) -> bool:
+        return self._read("startup_enabled.txt").lower() == "true"
+
     def set_startup_enabled(self, enabled: bool) -> None:
         self._write("startup_enabled.txt", "true" if enabled else "false")
 

@@ -166,6 +166,12 @@ impl SidecarManager {
             cmd.current_dir(dir);
         }
 
+        if !cfg!(debug_assertions) {
+            if let Ok(exe_path) = std::env::current_exe() {
+                cmd.env("XENRAY_HOST_EXE", exe_path);
+            }
+        }
+
         #[cfg(windows)]
         {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -456,24 +462,46 @@ pub async fn app_relaunch_as_admin(
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        use std::ffi::OsStr;
+        use std::os::windows::ffi::OsStrExt;
+
+        #[link(name = "shell32")]
+        extern "system" {
+            fn ShellExecuteW(
+                hwnd: isize,
+                lp_operation: *const u16,
+                lp_file: *const u16,
+                lp_parameters: *const u16,
+                lp_directory: *const u16,
+                n_show_cmd: i32,
+            ) -> isize;
+        }
+
+        fn to_wide(s: &OsStr) -> Vec<u16> {
+            s.encode_wide().chain(std::iter::once(0)).collect()
+        }
 
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let exe_str = exe.to_string_lossy().replace('\'', "''");
-        let cmd_arg = format!("/c timeout /t 1 /nobreak >nul & start \"\" \"{exe_str}\"");
-        let cmd_arg_escaped = cmd_arg.replace('\'', "''");
-        let ps_script = format!(
-            "Start-Process -FilePath 'cmd.exe' -ArgumentList '{cmd_arg_escaped}' -Verb RunAs -WindowStyle Hidden"
-        );
+        let pid = std::process::id();
+        let params = format!("--relaunch-wait-pid {pid}");
 
-        let status = tokio::process::Command::new("powershell")
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .await
-            .map_err(|e| e.to_string())?;
+        let op_w = to_wide(OsStr::new("runas"));
+        let file_w = to_wide(exe.as_os_str());
+        let params_w = to_wide(OsStr::new(&params));
+        let dir_w = exe.parent().map(|p| to_wide(p.as_os_str()));
 
-        if !status.success() {
+        let ret = unsafe {
+            ShellExecuteW(
+                0,
+                op_w.as_ptr(),
+                file_w.as_ptr(),
+                params_w.as_ptr(),
+                dir_w.as_ref().map_or(std::ptr::null(), |v| v.as_ptr()),
+                1, // SW_SHOWNORMAL
+            )
+        };
+
+        if ret <= 32 {
             return Err("Administrator elevation was cancelled or failed.".to_string());
         }
 
