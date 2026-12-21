@@ -109,13 +109,11 @@ class VlessParser:
             "tag": "proxy",
             "protocol": "vless",
             "settings": {
-                "vnext": [
-                    {
-                        "address": address,
-                        "port": port,
-                        "users": [{"id": user_id, "encryption": encryption, "flow": flow}],
-                    }
-                ]
+                "address": address,
+                "port": port,
+                "id": user_id,
+                "encryption": encryption,
+                "flow": flow,
             },
             "streamSettings": {
                 "network": get_param("type", DEFAULT_NETWORK),
@@ -125,6 +123,10 @@ class VlessParser:
 
         if "vision" in flow:
             outbound["mux"] = {"enabled": False}
+
+        dial_mode = get_param("dialMode")
+        if dial_mode:
+            outbound["streamSettings"].setdefault("sockopt", {})["dialMode"] = dial_mode
 
         network = get_param("type", outbound["streamSettings"]["network"])
         if network not in VALID_NETWORKS:
@@ -362,15 +364,20 @@ class VlessParser:
         """Generate a VLESS share link from outbound config."""
         settings = outbound.get("settings", {})
         stream = outbound.get("streamSettings", {})
-        vnext = settings.get("vnext", [{}])[0]
-
-        user = vnext.get("users", [{}])[0]
-
-        uuid = user.get("id", "")
-        address = vnext.get("address", "")
-        port = vnext.get("port", 443)
-        flow = user.get("flow", "")
-        encryption = user.get("encryption", "none")
+        if "vnext" in settings and settings["vnext"]:
+            vnext = settings["vnext"][0]
+            user = vnext.get("users", [{}])[0]
+            uuid = user.get("id", "")
+            address = vnext.get("address", "")
+            port = vnext.get("port", 443)
+            flow = user.get("flow", "")
+            encryption = user.get("encryption", "none")
+        else:
+            uuid = settings.get("id", "")
+            address = settings.get("address", "")
+            port = settings.get("port", 443)
+            flow = settings.get("flow", "")
+            encryption = settings.get("encryption", "none")
         security = stream.get("security", "none")
         network = stream.get("network", "tcp")
 
@@ -459,6 +466,10 @@ class VlessParser:
 
         if ech_outbound and isinstance(ech_outbound, dict):
             params.append(f"echOutbound={urllib.parse.quote(json.dumps(ech_outbound), safe='')}")
+
+        sockopt = stream.get("sockopt", {})
+        if isinstance(sockopt, dict) and sockopt.get("dialMode"):
+            params.append(f"dialMode={urllib.parse.quote(str(sockopt['dialMode']), safe='')}")
 
         query = "&".join(params)
         fragment = urllib.parse.quote(name)

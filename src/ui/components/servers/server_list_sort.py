@@ -140,6 +140,8 @@ class ServerListSortMixin:
         config = item.get("config", {})
         for outbound in config.get("outbounds", []):
             settings = outbound.get("settings", {})
+            if settings.get("address"):
+                haystack.append(str(settings["address"]))
             for group in ("vnext", "servers"):
                 for server in settings.get(group, []):
                     address = server.get("address")

@@ -125,8 +125,8 @@ class TestXraySniRouting:
         cfg = proc.process_config(base, mode="proxy")
         out = cfg["outbounds"][0]
         # The DIAL address is pointed at the local relay...
-        assert out["settings"]["vnext"][0]["address"] == "127.0.0.1"
-        assert out["settings"]["vnext"][0]["port"] == 40443
+        assert out["settings"]["address"] == "127.0.0.1"
+        assert out["settings"]["port"] == 40443
         # ...but the user-configured CONNECT_IP on disk is NEVER touched...
         proc._app_context.settings.set_sni_connect_ip.assert_not_called()
         proc._app_context.settings.set_sni_connect_port.assert_not_called()

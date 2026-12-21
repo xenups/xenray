@@ -23,7 +23,7 @@ class TestLinkParserStrict(unittest.TestCase):
         # Check derived host in tlsSettings
         self.assertEqual(stream["tlsSettings"]["serverName"], "real.com")
         # Check raw address remains untouched
-        self.assertEqual(outbound["settings"]["vnext"][0]["address"], "cdn.com")
+        self.assertEqual(outbound["settings"]["address"], "cdn.com")
 
     def test_host_derivation_no_sni(self):
         """
@@ -39,7 +39,7 @@ class TestLinkParserStrict(unittest.TestCase):
         # Check derived host
         self.assertEqual(stream["xhttpSettings"]["host"], "real.com")
         # Check raw address
-        self.assertEqual(outbound["settings"]["vnext"][0]["address"], "real.com")
+        self.assertEqual(outbound["settings"]["address"], "real.com")
 
     def test_host_derivation_explicit_host(self):
         """
@@ -122,7 +122,7 @@ class TestXrayConfigProcessorStrict(unittest.TestCase):
         processed = self.processor.process_config(config)
 
         # Address should remain as domain (resolution was removed)
-        resolved_address = processed["outbounds"][0]["settings"]["vnext"][0]["address"]
+        resolved_address = processed["outbounds"][0]["settings"]["address"]
         self.assertEqual(resolved_address, "google.com")
 
 

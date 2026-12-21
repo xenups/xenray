@@ -53,6 +53,45 @@ jobs:
       - name: Download Xray, Sing-box, and Wintun binaries
         run: poetry run python scripts/download_binaries.py --arch 64
 
+      - name: Smoke-verify Xray-core version and Decoy222 config acceptance
+        run: |
+          if (!(Test-Path "bin/xray.exe")) {
+            Write-Error "bin/xray.exe not found!"
+            exit 1
+          }
+          $verOut = & bin/xray.exe -version 2>&1 | Out-String
+          Write-Host $verOut
+          if ($LASTEXITCODE -ne 0 -or $verOut -notmatch "Xray $($env:XRAY_VERSION)\b") {
+            Write-Error "Expected Xray $($env:XRAY_VERSION), got: $verOut"
+            exit 1
+          }
+          $smokeCfg = @{
+            log = @{ loglevel = "warning" }
+            inbounds = @(@{ tag = "socks-in"; protocol = "socks"; listen = "127.0.0.1"; port = 10899 })
+            outbounds = @(@{
+              tag = "proxy"
+              protocol = "vless"
+              settings = @{ address = "1.1.1.1"; port = 443; id = "00000000-0000-0000-0000-000000000001"; encryption = "none" }
+              streamSettings = @{
+                network = "tcp"
+                security = "tls"
+                tlsSettings = @{ serverName = "example.com" }
+                sockopt = @{ dialMode = "Decoy222.auto.chatgpt.com" }
+              }
+            })
+          } | ConvertTo-Json -Depth 6
+          $smokePath = Join-Path $env:TEMP "xray-decoy222-smoke.json"
+          try {
+            $smokeCfg | Set-Content -Path $smokePath -Encoding utf8
+            & bin/xray.exe run -test -c $smokePath
+            if ($LASTEXITCODE -ne 0) {
+              Write-Error "Xray Decoy222 smoke test failed!"
+              exit 1
+            }
+          } finally {
+            Remove-Item -Path $smokePath -Force -ErrorAction SilentlyContinue
+          }
+
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
@@ -89,7 +128,16 @@ jobs:
             Write-Error "dist/XenRay.exe is suspiciously small ($($exeItem.Length) bytes)!"
             exit 1
           }
-          Write-Host "Build verification passed: dist/XenRay.exe ($($exeItem.Length) bytes)"
+          if (!(Test-Path "dist/bin/xray.exe")) {
+            Write-Error "dist/bin/xray.exe not found!"
+            exit 1
+          }
+          $distXrayVer = & dist/bin/xray.exe -version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0 -or $distXrayVer -notmatch "Xray $($env:XRAY_VERSION)\b") {
+            Write-Error "Bundled dist/bin/xray.exe version mismatch: $distXrayVer"
+            exit 1
+          }
+          Write-Host "Build verification passed: dist/XenRay.exe ($($exeItem.Length) bytes), Xray $($env:XRAY_VERSION)"
       
       - name: Create distributable package
         run: |
@@ -151,7 +199,7 @@ jobs:
             
             ### Included
             - XenRay GUI Application
-            - Xray Core ${{ env.XRAY_VERSION }}
+            - Xray Core ${{ env.XRAY_VERSION }} (patterniha/Xray-core)
             - Sing-box Core ${{ env.SINGBOX_VERSION }}
             - geoip.dat & geosite.dat (Iran-optimized routing rules)
             - Sing-box binary rule-sets (.srs for offline direct routing)

@@ -60,6 +60,7 @@ from src.core.constants import (
 from src.services.connection.dns_configurator import DnsConfigurator
 from src.services.connection.tun_injector import TunInjector, is_ip
 from src.services.core_engines.config_patcher import ConfigPatcher
+from src.services.core_engines.config_utils import normalize_config_for_xray_26
 from src.utils.ip_classification import parse_endpoint
 from src.utils.network_utils import NetworkUtils
 
@@ -133,27 +134,81 @@ class XrayConfigProcessor:
         """
         new_config = copy.deepcopy(config)
 
-        new_config["log"] = {"loglevel": "warning", "access": "", "error": ""}
+        from src.services.sni_spoof.dial_mode import (
+            get_decoy_diagnostics_log_path,
+            get_outbound_dial_mode,
+            is_decoy_diagnostics_enabled,
+            summarize_outbound_for_diagnostics,
+            validate_config_dial_modes,
+        )
+
+        diag_enabled = is_decoy_diagnostics_enabled()
+        if diag_enabled:
+            diag_log_path = get_decoy_diagnostics_log_path()
+            os.makedirs(os.path.dirname(diag_log_path), exist_ok=True)
+            new_config["log"] = {"logLevel": "debug", "access": "none", "error": diag_log_path}
+        else:
+            new_config["log"] = {"loglevel": "warning", "access": "", "error": ""}
 
         os.environ["XRAY_LOCATION_ASSET"] = XRAY_LOCATION_ASSET
 
         self._ensure_inbounds(new_config)
         self._ensure_outbounds(new_config)
+        normalize_config_for_xray_26(new_config)
 
         proxy_server_ips = self.get_proxy_server_ip(new_config)
 
-        # SNI Spoof (transparent relay, as proven by the reference script): rewrite
-        # the Xray proxy outbound's server address to 127.0.0.1:LISTEN_PORT so Xray's
-        # own connection to its server flows through the local relay, which forwards
-        # the raw bytes to the REAL CONNECT_IP:CONNECT_PORT with a fake ClientHello
-        # (wrong_seq) injected. The real target is persisted so the listener dials it.
-        # Runs AFTER get_proxy_server_ip so DNS/TUN handling still sees real IPs.
-        try:
-            if self._app_context.settings.get_sni_spoof_enabled():
+        # Validate any native streamSettings.sockopt.dialMode already present in the
+        # imported config (non-mutating: never inject, overwrite, or strip dialMode).
+        if diag_enabled:
+            for ob in new_config.get(CONFIG_OUTBOUNDS, []):
+                if get_outbound_dial_mode(ob) is not None:
+                    summary = summarize_outbound_for_diagnostics(
+                        ob, bool(self._app_context.settings.get_sni_spoof_enabled())
+                    )
+                    logger.info(
+                        "[DecoyDiagnostics] Imported dialMode detected — "
+                        f"tag={summary['tag']} protocol={summary['protocol']} "
+                        f"network={summary['network']} dialMode={summary['dial_mode']} "
+                        f"serverName={summary['server_name']} "
+                        f"legacy_sni_spoof={summary['legacy_sni_spoof_enabled']}"
+                    )
+
+        dial_ok, dial_errors = validate_config_dial_modes(new_config)
+        if not dial_ok:
+            msg = "; ".join(dial_errors)
+            logger.error(f"[XrayConfigProcessor] Invalid native Xray dialMode configuration: {msg}")
+            raise ValueError(msg)
+        if diag_enabled:
+            for ob in new_config.get(CONFIG_OUTBOUNDS, []):
+                if get_outbound_dial_mode(ob) is not None:
+                    logger.info(f"[DecoyDiagnostics] dialMode validated for outbound '{ob.get('tag', '')}'")
+
+        # Legacy SNI Spoof (transparent relay): rewrite the selected proxy outbound's
+        # dial address to 127.0.0.1:LISTEN_PORT so Xray's connection flows through
+        # the local relay. Runs AFTER get_proxy_server_ip so DNS/TUN handling still
+        # sees real IPs. Errors while reading settings or resolving/validating the
+        # target outbound propagate explicitly rather than being silently swallowed.
+        if self._app_context.settings.get_sni_spoof_enabled():
+            target_outbound, target_entry = self._select_legacy_redirect_target(new_config)
+            if target_outbound is None or target_entry is None:
+                logger.warning(
+                    "[XrayConfigProcessor] Legacy SNI Spoof relay is enabled, but no redirectable proxy outbound "
+                    "with a server address was found; leaving outbounds unchanged."
+                )
+            else:
+                existing_dial_mode = get_outbound_dial_mode(target_outbound)
+                if existing_dial_mode:
+                    msg = (
+                        f"Legacy SNI Spoof relay cannot be enabled on outbound "
+                        f"'{target_outbound.get('tag', '')}' because it already configures native "
+                        f"Xray sockopt.dialMode '{existing_dial_mode}'."
+                    )
+                    logger.error(f"[XrayConfigProcessor] {msg}")
+                    raise ValueError(msg)
+
                 listen_port = self._app_context.settings.get_sni_listen_port()
-                self._redirect_proxy_outbounds(new_config, listen_port)
-        except Exception:
-            pass
+                self._redirect_proxy_outbounds(new_config, listen_port, target=(target_outbound, target_entry))
         routing_rules = None
         if hasattr(self._app_context, "routing"):
             routing_rules = self._app_context.routing.load_rules()
@@ -189,6 +244,15 @@ class XrayConfigProcessor:
             # Proxy mode: inject routing rules directly into Xray routing table
             toggles = self._app_context.routing.load_toggles() if hasattr(self._app_context, "routing") else {}
             self._inject_proxy_routing_rules(new_config, routing_rules=routing_rules, toggles=toggles)
+
+        if diag_enabled:
+            for ob in new_config.get(CONFIG_OUTBOUNDS, []):
+                dm = get_outbound_dial_mode(ob)
+                if dm is not None:
+                    logger.info(
+                        f"[DecoyDiagnostics] Final Xray config preserves dialMode='{dm}' "
+                        f"on outbound '{ob.get('tag', '')}'; Xray log={new_config['log']['error']}"
+                    )
 
         new_config["schema_version"] = 2
         return new_config
@@ -275,15 +339,8 @@ class XrayConfigProcessor:
 
         return user_port
 
-    def _redirect_proxy_outbounds(self, config: dict, listen_port: int) -> None:
-        """Point the FIRST proxy outbound's DIAL address at the local SNI relay.
-
-        Only the dial ``address``/``port`` are rewritten to 127.0.0.1:LISTEN_PORT so
-        Xray's connection flows through the relay. The user-configured CONNECT_IP on
-        disk is left untouched (the relay dials it and the WinDivert filter targets
-        it), and the real server's SNI/serverName in the outbound header stays as-is.
-        """
-        redirected = False
+    def _select_legacy_redirect_target(self, config: dict) -> tuple[Optional[dict], Optional[dict]]:
+        """Select the first proxy outbound that actually has a redirectable server address entry."""
         for outbound in config.get(CONFIG_OUTBOUNDS, []):
             if outbound.get(CONFIG_PROTOCOL) not in (
                 PROTOCOL_VLESS,
@@ -300,14 +357,32 @@ class XrayConfigProcessor:
                 entry = next((s for s in servers["servers"] if s.get(CONFIG_ADDRESS)), None)
             elif CONFIG_ADDRESS in servers:
                 entry = servers
-            if entry is None:
-                continue
-            entry[CONFIG_ADDRESS] = "127.0.0.1"
-            entry["port"] = listen_port
-            redirected = True
-            break
-        if redirected:
-            logger.info(f"[XrayConfigProcessor] SNI spoof relay: outbound -> 127.0.0.1:{listen_port}")
+            if entry is not None:
+                return outbound, entry
+        return None, None
+
+    def _redirect_proxy_outbounds(
+        self,
+        config: dict,
+        listen_port: int,
+        target: Optional[tuple[dict, dict]] = None,
+    ) -> None:
+        """Point the selected proxy outbound's DIAL address at the local SNI relay.
+
+        Only the dial ``address``/``port`` are rewritten to 127.0.0.1:LISTEN_PORT so
+        Xray's connection flows through the relay. The user-configured CONNECT_IP on
+        disk is left untouched (the relay dials it and the WinDivert filter targets
+        it), and the real server's SNI/serverName in the outbound header stays as-is.
+        """
+        if target is None:
+            outbound, entry = self._select_legacy_redirect_target(config)
+        else:
+            outbound, entry = target
+        if outbound is None or entry is None:
+            return
+        entry[CONFIG_ADDRESS] = "127.0.0.1"
+        entry["port"] = listen_port
+        logger.info(f"[XrayConfigProcessor] SNI spoof relay: outbound -> 127.0.0.1:{listen_port}")
 
     def pin_outbound_server_ip(self, config: dict, use_tun: bool = False) -> None:
         """Rewrite the FIRST proxy outbound's dial address from domain to a

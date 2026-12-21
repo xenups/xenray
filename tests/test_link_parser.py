@@ -247,21 +247,21 @@ class TestParseVLESS:
         ob = result["config"]["outbounds"][0]
         assert result["name"] == "Basic"
         assert ob["protocol"] == "vless"
-        assert ob["settings"]["vnext"][0]["address"] == "example.com"
-        assert ob["settings"]["vnext"][0]["port"] == 443
+        assert ob["settings"]["address"] == "example.com"
+        assert ob["settings"]["port"] == 443
 
     def test_tcp_no_port_default(self):
         result = LinkParser.parse_vless("vless://uuid@example.com")
-        port = result["config"]["outbounds"][0]["settings"]["vnext"][0]["port"]
+        port = result["config"]["outbounds"][0]["settings"]["port"]
         assert port == 443
 
     def test_ipv6(self):
         link = "vless://uuid@[2001:db8::1]:8443?type=tcp#IPv6"
         result = LinkParser.parse_link(link)
-        vnext = result["config"]["outbounds"][0]["settings"]["vnext"][0]
-        # Xray's vnext.address takes a bare literal; the brackets are URL syntax.
-        assert vnext["address"] == "2001:db8::1"
-        assert vnext["port"] == 8443
+        settings = result["config"]["outbounds"][0]["settings"]
+        # Xray's address takes a bare literal; the brackets are URL syntax.
+        assert settings["address"] == "2001:db8::1"
+        assert settings["port"] == 8443
 
     def test_tls_full(self):
         link = "vless://uuid@example.com:443?security=tls&sni=sni.com&fp=chrome&alpn=h2,http/1.1&allowInsecure=1#TLS"
@@ -375,7 +375,7 @@ class TestParseVLESS:
         )
         result = LinkParser.parse_link(link)
         ob = result["config"]["outbounds"][0]
-        user = ob["settings"]["vnext"][0]["users"][0]
+        user = ob["settings"]
         rs = ob["streamSettings"]["realitySettings"]
         xs = ob["streamSettings"]["xhttpSettings"]
 
@@ -435,13 +435,13 @@ class TestParseVLESS:
     def test_vless_flow(self):
         link = "vless://uuid@example.com:443?flow=xtls-rprx-vision"
         result = LinkParser.parse_link(link)
-        flow = result["config"]["outbounds"][0]["settings"]["vnext"][0]["users"][0]["flow"]
+        flow = result["config"]["outbounds"][0]["settings"]["flow"]
         assert flow == "xtls-rprx-vision"
 
     def test_encryption(self):
         link = "vless://uuid@example.com:443?encryption=aes-128-gcm"
         result = LinkParser.parse_link(link)
-        enc = result["config"]["outbounds"][0]["settings"]["vnext"][0]["users"][0]["encryption"]
+        enc = result["config"]["outbounds"][0]["settings"]["encryption"]
         assert enc == "aes-128-gcm"
 
     def test_vless_error_empty_string(self):
@@ -455,7 +455,7 @@ class TestParseVLESS:
     def test_vless_no_at_sign_uses_placeholder(self):
         # Links without UUID should use zero-UUID placeholder, not raise
         result = LinkParser.parse_link("vless://example.com")
-        uuid = result["config"]["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"]
+        uuid = result["config"]["outbounds"][0]["settings"]["id"]
         assert uuid == "00000000-0000-0000-0000-000000000000"
 
     def test_vless_error_empty_address(self):
@@ -725,7 +725,7 @@ class TestParseTrojan:
         result = LinkParser.parse_link(link)
         ob = result["config"]["outbounds"][0]
         assert ob["protocol"] == "trojan"
-        assert ob["settings"]["servers"][0]["password"] == "password"
+        assert ob["settings"]["password"] == "password"
 
     def test_tls(self):
         link = "trojan://pass@example.com:443?sni=custom.sni&allowInsecure=1&fp=chrome&alpn=h2,http/1.1"
@@ -1126,7 +1126,7 @@ class TestRoundTrip:
             "vless://uuid@example.com:443?security=tls&sni=sni.com&fp=chrome&alpn=h2,http/1.1&flow=xtls-rprx-vision#RT"
         )
         _, ob2, gen = self._rt(link)
-        assert ob2["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
+        assert ob2["settings"]["flow"] == "xtls-rprx-vision"
 
     def test_ws(self):
         link = "vless://uuid@example.com:443?type=ws&path=/ws&host=vhost#RTWS"

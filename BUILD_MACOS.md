@@ -46,7 +46,7 @@ mkdir -p bin/darwin-x86_64
 
 # Download Xray
 curl -L -o xray.zip \
-  https://github.com/XTLS/Xray-core/releases/latest/download/Xray-macos-64.zip
+  https://github.com/patterniha/Xray-core/releases/download/v26.12.20/Xray-macos-64.zip
 unzip xray.zip -d bin/darwin-x86_64/
 rm xray.zip
 
@@ -65,7 +65,7 @@ mkdir -p bin/darwin-arm64
 
 # Download Xray
 curl -L -o xray.zip \
-  https://github.com/XTLS/Xray-core/releases/latest/download/Xray-macos-arm64-v8a.zip
+  https://github.com/patterniha/Xray-core/releases/download/v26.12.20/Xray-macos-arm64-v8a.zip
 unzip xray.zip -d bin/darwin-arm64/
 rm xray.zip
 

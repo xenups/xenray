@@ -267,14 +267,14 @@ class ServerCard(ft.Container):
 
             else:
                 try:
-                    vnext = profile["config"]["outbounds"][0]["settings"]["vnext"][0]
+                    from src.services.core_engines.config_utils import get_server_object
 
-                    address = vnext["address"]
-
-                    port = vnext["port"]
-
-                    self._address_text.value = f"{address}:{port}"
-
+                    settings = profile["config"]["outbounds"][0]["settings"]
+                    srv = get_server_object(settings)
+                    if srv and "address" in srv and "port" in srv:
+                        self._address_text.value = f"{srv['address']}:{srv['port']}"
+                    else:
+                        self._address_text.value = ""
                 except Exception:
                     self._address_text.value = ""
 

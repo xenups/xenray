@@ -18,17 +18,18 @@ from src.services.core_engines.config_patcher import ConfigPatcher
 from src.services.core_engines.xray_config_processor import XrayConfigProcessor
 
 
-def test_xray_version_pinned_to_26_11_9():
-    """Verify XRAY_VERSION constant is pinned to 26.11.9."""
-    assert XRAY_VERSION == "26.11.9"
+def test_xray_version_pinned_to_26_12_20():
+    """Verify XRAY_VERSION constant is pinned to 26.12.20."""
+    assert XRAY_VERSION == "26.12.20"
 
 
-def test_platform_adapters_xray_26_11_9():
-    """Verify platform asset adapters resolve correct URLs and assets for v26.11.9."""
+def test_platform_adapters_xray_26_12_20():
+    """Verify platform asset adapters resolve correct patterniha URLs and assets for v26.12.20."""
     win_adapter = WindowsCoreAssetAdapter()
     with patch("src.utils.platform_utils.PlatformUtils.get_architecture", return_value="x86_64"):
         win_info = win_adapter.get_xray_asset_info(XRAY_VERSION)
         assert win_info.filename == "Xray-windows-64.zip"
+        assert "patterniha/Xray-core" in win_info.download_url
         assert f"v{XRAY_VERSION}" in win_info.download_url
         assert win_info.binary_name == "xray.exe"
 
@@ -36,6 +37,7 @@ def test_platform_adapters_xray_26_11_9():
     with patch("src.utils.platform_utils.PlatformUtils.get_architecture", return_value="x86_64"):
         linux_info = linux_adapter.get_xray_asset_info(XRAY_VERSION)
         assert linux_info.filename == "Xray-linux-64.zip"
+        assert "patterniha/Xray-core" in linux_info.download_url
         assert f"v{XRAY_VERSION}" in linux_info.download_url
         assert linux_info.binary_name == "xray"
 
@@ -43,6 +45,7 @@ def test_platform_adapters_xray_26_11_9():
     with patch("src.utils.platform_utils.PlatformUtils.get_architecture", return_value="arm64"):
         macos_info = macos_adapter.get_xray_asset_info(XRAY_VERSION)
         assert macos_info.filename == "Xray-macos-arm64-v8a.zip"
+        assert "patterniha/Xray-core" in macos_info.download_url
         assert f"v{XRAY_VERSION}" in macos_info.download_url
         assert macos_info.binary_name == "xray"
 
@@ -58,7 +61,7 @@ def test_vless_vision_flow_disables_mux():
     outbound = parsed["config"]["outbounds"][0]
 
     assert outbound["protocol"] == "vless"
-    assert outbound["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
+    assert outbound["settings"]["flow"] == "xtls-rprx-vision"
     assert "mux" in outbound
     assert outbound["mux"]["enabled"] is False
 
@@ -73,7 +76,7 @@ def test_vless_legacy_flow_sanitized():
     parsed = VlessParser.parse(link)
     outbound = parsed["config"]["outbounds"][0]
 
-    assert outbound["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
+    assert outbound["settings"]["flow"] == "xtls-rprx-vision"
     assert outbound["mux"]["enabled"] is False
 
 

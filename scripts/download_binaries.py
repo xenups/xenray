@@ -39,7 +39,7 @@ SINGBOX_ARCH_MAP = {64: "amd64", 32: "386"}
 WINTUN_ARCH_MAP = {64: "amd64", 32: "x86"}
 
 # GitHub / Official release URLs
-XRAY_URL_TEMPLATE = "https://github.com/XTLS/Xray-core/releases/download/v{version}/Xray-windows-{arch}.zip"
+XRAY_URL_TEMPLATE = "https://github.com/patterniha/Xray-core/releases/download/v{version}/Xray-windows-{arch}.zip"
 SINGBOX_URL_TEMPLATE = (
     "https://github.com/SagerNet/sing-box/releases/download/v{version}/sing-box-{version}-windows-{sb_arch}.zip"
 )
@@ -56,7 +56,7 @@ try:
     from src.core.constants import SINGBOX_VERSION as DEFAULT_SINGBOX_VERSION
     from src.core.constants import XRAY_VERSION as DEFAULT_XRAY_VERSION
 except ImportError:
-    DEFAULT_XRAY_VERSION = "26.11.9"
+    DEFAULT_XRAY_VERSION = "26.12.20"
     DEFAULT_SINGBOX_VERSION = "1.14.0"
 
 

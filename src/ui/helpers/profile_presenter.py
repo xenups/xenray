@@ -82,7 +82,8 @@ class ProfilePresenter:
                     info["encryption"] = security.upper()
                 elif proto == "shadowsocks":
                     try:
-                        ss_settings = ob.get("settings", {}).get("servers", [{}])[0]
+                        settings = ob.get("settings", {})
+                        ss_settings = settings["servers"][0] if settings.get("servers") else settings
                         method = ss_settings.get("method", "")
                         info["encryption"] = method.upper() if method else "AES-256-GCM"
                     except (IndexError, KeyError, TypeError):

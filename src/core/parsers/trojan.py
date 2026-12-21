@@ -53,13 +53,9 @@ class TrojanParser:
             "tag": "proxy",
             "protocol": "trojan",
             "settings": {
-                "servers": [
-                    {
-                        "address": address,
-                        "port": port,
-                        "password": password,
-                    }
-                ]
+                "address": address,
+                "port": port,
+                "password": password,
             },
             "streamSettings": {
                 "network": get_param("type", DEFAULT_NETWORK),
@@ -94,6 +90,10 @@ class TrojanParser:
         elif network == "grpc":
             outbound["streamSettings"]["grpcSettings"] = {"serviceName": get_param("serviceName", "")}
 
+        dial_mode = get_param("dialMode")
+        if dial_mode:
+            outbound["streamSettings"].setdefault("sockopt", {})["dialMode"] = dial_mode
+
         return {"name": name, "config": build_minimal_config(outbound)}
 
     @staticmethod
@@ -101,7 +101,7 @@ class TrojanParser:
         """Generate a Trojan share link from outbound config."""
         settings = outbound.get("settings", {})
         stream = outbound.get("streamSettings", {})
-        server = settings.get("servers", [{}])[0]
+        server = settings["servers"][0] if ("servers" in settings and settings["servers"]) else settings
 
         password = server.get("password", "")
         address = server.get("address", "")
@@ -132,6 +132,10 @@ class TrojanParser:
             service = grpc.get("serviceName", "")
             if service:
                 params.append(f"serviceName={service}")
+
+        sockopt = stream.get("sockopt", {})
+        if isinstance(sockopt, dict) and sockopt.get("dialMode"):
+            params.append(f"dialMode={urllib.parse.quote(str(sockopt['dialMode']), safe='')}")
 
         query = "&".join(params)
         fragment = urllib.parse.quote(name)

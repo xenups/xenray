@@ -22,8 +22,8 @@ TUN_ADAPTER_NAME = "xenray-tun"
 NRPT_COMMENT_TAG = "XenRay"
 
 # --- Xray install/update pipeline ---
-XRAY_GITHUB_RELEASES_API_URL = "https://api.github.com/repos/XTLS/Xray-core/releases"
-XRAY_CORE_DOWNLOAD_BASE_URL = "https://github.com/XTLS/Xray-core/releases/download"
+XRAY_GITHUB_RELEASES_API_URL = "https://api.github.com/repos/patterniha/Xray-core/releases"
+XRAY_CORE_DOWNLOAD_BASE_URL = "https://github.com/patterniha/Xray-core/releases/download"
 XRAY_CORE_ASSET_EXTENSION = ".zip"
 XRAY_CORE_ZIP_FILENAME = "xray_update.zip"
 

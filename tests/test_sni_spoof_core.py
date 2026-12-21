@@ -398,6 +398,11 @@ class TestPhysicalNicRejectsVirtual:
             "src.services.sni_spoof.nic_detect.get_physical_nic_candidates",
             lambda: [],
         )
+        # Route-table primary-interface adapter also unavailable -> fall through to Tier 4.
+        monkeypatch.setattr(
+            "src.platform.factory.get_network_adapter",
+            lambda: type("_NoAdapter", (), {"get_primary_interface": staticmethod(lambda: (None, None, None, None))})(),
+        )
         # OS picks TUN; iface name is a non-physical link -> must be rejected
         monkeypatch.setattr(lm, "_os_default_egress_ip", lambda: "10.0.0.1")
         monkeypatch.setattr(lm, "_iface_name_for_ip", lambda ip: "SINGTUN")
