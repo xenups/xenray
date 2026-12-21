@@ -63,9 +63,7 @@ def normalize_outbound_for_xray_26(outbound: dict) -> dict:
         users = node.get("users")
         if users is not None:
             if not isinstance(users, list) or not users or not isinstance(users[0], dict):
-                raise ValueError(
-                    f"Invalid {protocol} outbound: 'settings.vnext[0].users' must be a non-empty list."
-                )
+                raise ValueError(f"Invalid {protocol} outbound: 'settings.vnext[0].users' must be a non-empty list.")
             if len(users) > 1:
                 raise ValueError(
                     f"Unsupported {protocol} outbound: legacy 'settings.vnext[0].users' has {len(users)} users, "

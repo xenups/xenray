@@ -240,13 +240,16 @@ def parse_dial_mode(dial_mode: str) -> tuple[Optional[ParsedDialMode], Optional[
     if has_decoy and len(seen) > 1:
         return None, 'dialMode "Decoy222" cannot be combined with "oob" or "ttl".'
 
-    return ParsedDialMode(
-        raw=dial_mode,
-        has_decoy222=has_decoy,
-        decoy_embedded=decoy_embed,
-        has_oob=has_oob,
-        has_ttl=has_ttl,
-    ), None
+    return (
+        ParsedDialMode(
+            raw=dial_mode,
+            has_decoy222=has_decoy,
+            decoy_embedded=decoy_embed,
+            has_oob=has_oob,
+            has_ttl=has_ttl,
+        ),
+        None,
+    )
 
 
 def validate_dial_mode(

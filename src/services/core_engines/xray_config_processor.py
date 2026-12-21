@@ -182,9 +182,7 @@ class XrayConfigProcessor:
         if diag_enabled:
             for ob in new_config.get(CONFIG_OUTBOUNDS, []):
                 if get_outbound_dial_mode(ob) is not None:
-                    logger.info(
-                        f"[DecoyDiagnostics] dialMode validated for outbound '{ob.get('tag', '')}'"
-                    )
+                    logger.info(f"[DecoyDiagnostics] dialMode validated for outbound '{ob.get('tag', '')}'")
 
         # Legacy SNI Spoof (transparent relay): rewrite the selected proxy outbound's
         # dial address to 127.0.0.1:LISTEN_PORT so Xray's connection flows through

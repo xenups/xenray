@@ -214,20 +214,14 @@ class TestTransparentImportToXrayPipeline:
         proc, _ = _make_processor(tmp_path, sni_spoof_enabled=False)
         with patch("src.services.sni_spoof.dial_mode.get_platform_key", return_value="windows"):
             processed_vless = proc.process_config(parsed_vless["config"], mode="proxy")
-        assert (
-            processed_vless["outbounds"][0]["streamSettings"]["sockopt"]["dialMode"]
-            == "Decoy222.auto.chatgpt.com"
-        )
+        assert processed_vless["outbounds"][0]["streamSettings"]["sockopt"]["dialMode"] == "Decoy222.auto.chatgpt.com"
         assert processed_vless["outbounds"][0]["settings"]["address"] == "1.1.1.1"
         assert "vnext" not in processed_vless["outbounds"][0]["settings"]
 
         regenerated = VlessParser.generate(parsed_vless["config"]["outbounds"][0], "DecoyNode")
         assert "dialMode=Decoy222.auto.chatgpt.com" in regenerated
 
-        trojan_link = (
-            "trojan://secret@1.1.1.1:443"
-            "?type=tcp&security=tls&sni=example.com&dialMode=ttl.10#TrojanDecoy"
-        )
+        trojan_link = "trojan://secret@1.1.1.1:443" "?type=tcp&security=tls&sni=example.com&dialMode=ttl.10#TrojanDecoy"
         parsed_trojan = TrojanParser.parse(trojan_link)
         assert parsed_trojan["config"]["outbounds"][0]["streamSettings"]["sockopt"]["dialMode"] == "ttl.10"
         assert "dialMode=ttl.10" in TrojanParser.generate(parsed_trojan["config"]["outbounds"][0], "TrojanDecoy")
@@ -955,9 +949,7 @@ class TestXrayStartupReadiness:
         if not xray_bin.exists():
             pytest.skip("bin/xray.exe not present")
 
-        with _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM) as s1, _sock.socket(
-            _sock.AF_INET, _sock.SOCK_STREAM
-        ) as s2:
+        with _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM) as s1, _sock.socket(_sock.AF_INET, _sock.SOCK_STREAM) as s2:
             s1.bind(("127.0.0.1", 0))
             s2.bind(("127.0.0.1", 0))
             socks_port = s1.getsockname()[1]

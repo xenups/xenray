@@ -209,9 +209,7 @@ class XrayService:
                 rc = proc.poll()
                 if isinstance(rc, int):
                     tail = self._read_xray_log_tail()
-                    logger.error(
-                        f"[XrayService] Xray exited prematurely (exit_code={rc}). Log tail:\n{tail}"
-                    )
+                    logger.error(f"[XrayService] Xray exited prematurely (exit_code={rc}). Log tail:\n{tail}")
                     return False
 
             if not isinstance(proc, subprocess.Popen) or not socks_port or socks_port <= 0:
