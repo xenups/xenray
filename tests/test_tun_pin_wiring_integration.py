@@ -106,7 +106,7 @@ def test_tun_flow_pins_outbound_ip_on_disk(tmp_path, monkeypatch):
     # The pinned IP must have landed in the file Xray actually starts with.
     with open(out_path, encoding="utf-8") as fh:
         on_disk = json.load(fh)
-    dial = on_disk["outbounds"][0]["settings"]["vnext"][0]["address"]
+    dial = on_disk["outbounds"][0]["settings"]["address"]
     assert dial == "188.114.99.6", f"outbound not pinned on disk: {dial}"
     assert (
         on_disk["outbounds"][0]["streamSettings"]["tlsSettings"]["serverName"] == "4fcb3020-64c0-4e4d-b23b-xenups.ir"
@@ -134,5 +134,5 @@ def test_proxy_flow_leaves_domain_untouched(tmp_path, monkeypatch):
     assert ok == orch.ATTEMPT_SUCCESS
     with open(tmp_path / "out.json", encoding="utf-8") as fh:
         on_disk = json.load(fh)
-    dial = on_disk["outbounds"][0]["settings"]["vnext"][0]["address"]
+    dial = on_disk["outbounds"][0]["settings"]["address"]
     assert dial == "1mobility.zenups.ir", "proxy mode must keep the domain as-is"

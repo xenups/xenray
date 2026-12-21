@@ -15,6 +15,7 @@ import requests
 from src.core.constants import TMPDIR, XRAY_EXECUTABLE
 from src.core.i18n import t
 from src.core.logger import logger
+from src.services.core_engines.config_utils import normalize_config_for_xray_26
 
 # Timeout configuration
 TEST_TIMEOUT = 10  # seconds for the whole test
@@ -131,6 +132,7 @@ class ConnectionTester:
 
         # On Linux, mark=255 helps bypass VPN routing for the test Xray.
         # Omitted on Windows (no-op / may cause warnings).
+        normalize_config_for_xray_26(config)
         if not _IS_WINDOWS:
             for ob in config["outbounds"]:
                 if ob.get("protocol") != "blackhole":
@@ -255,7 +257,40 @@ class ConnectionTester:
         # Explicit status guard: Check if SNI Spoof is enabled before probing relay or touching port 40443.
         # If disabled: immediately bypass relay probing and run standard probe path.
         # Only when enabled: probe the local relay.
+        from src.services.sni_spoof.dial_mode import get_outbound_dial_mode, validate_config_dial_modes
+
+        dial_ok, dial_errors = validate_config_dial_modes(profile_config)
+        if not dial_ok:
+            logger.error(f"[ConnectionTester] Invalid native dialMode in ping config: {'; '.join(dial_errors)}")
+            return False, t("connection.invalid_config"), None
+
+        # Only check the target proxy outbound that legacy SNI Spoof would redirect.
+        legacy_target = None
+        if "outbounds" in profile_config:
+            legacy_target = next(
+                (
+                    out
+                    for out in profile_config["outbounds"]
+                    if isinstance(out, dict)
+                    and (
+                        out.get("tag") == "proxy"
+                        or out.get("protocol") not in ["freedom", "direct", "blackhole", "dns"]
+                    )
+                ),
+                None,
+            )
+        elif "protocol" in profile_config:
+            legacy_target = profile_config
+
+        target_has_dial_mode = get_outbound_dial_mode(legacy_target) is not None if legacy_target else False
+
         if ConnectionTester._is_sni_spoof_enabled():
+            if target_has_dial_mode:
+                logger.error(
+                    "[ConnectionTester] Legacy SNI Spoof relay conflicts with native Xray sockopt.dialMode "
+                    "on the target outbound."
+                )
+                return False, t("connection.invalid_config"), None
             sni = ConnectionTester._sni_spoof_endpoint()
             if sni:
                 ok, latency = ConnectionTester._sni_spoof_probe(sni)

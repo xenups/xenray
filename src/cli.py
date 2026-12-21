@@ -262,11 +262,11 @@ def list_profiles():
         elif "outbounds" in config and len(config["outbounds"]) > 0:
             outbound = config["outbounds"][0]
             settings = outbound.get("settings", {})
-            vnext = settings.get("vnext", [])
-            if vnext and len(vnext) > 0:
-                server = vnext[0].get("address", "Unknown")
-            # 3. Try Xray servers (trojan)
-            elif "servers" in settings and len(settings["servers"]) > 0:
+            if "address" in settings:
+                server = settings.get("address", "Unknown")
+            elif settings.get("vnext"):
+                server = settings["vnext"][0].get("address", "Unknown")
+            elif settings.get("servers"):
                 server = settings["servers"][0].get("address", "Unknown")
 
         # Get country flag from name

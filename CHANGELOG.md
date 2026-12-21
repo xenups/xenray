@@ -2,6 +2,21 @@
 
 All notable changes to XenRay will be documented in this file.
 
+## [0.4.7] - 2026-12-22
+
+### Added
+- **Native Xray-core Decoy222 Support**: Preserves imported `streamSettings.sockopt.dialMode` (including `Decoy222.*`, `oob.*`, and `ttl.*`) end-to-end across PattN VLESS/Trojan share-link imports, `ProfileRepository`, `XrayConfigProcessor`, and `ConnectionTester` without requiring any XenRay toggle or overwriting the real TLS `serverName`.
+- **Opt-In Decoy Diagnostic Mode**: Added `XENRAY_DECOY_DIAGNOSTICS=1` runtime mode enabling Xray `debug` logging (`access: none`) to `%TEMP%\xenray_decoy_diagnostics.log` with credential-free application summaries.
+
+### Changed
+- **Xray-core Upgrade**: Upgraded bundled Xray-core to `v26.12.20` (`ee532fc`) from `patterniha/Xray-core` with `.dgst` SHA2-256 verification and GitHub Actions release smoke checks.
+- **Outbound Schema Migration & Backward Compatibility**: Migrated VLESS, VMess, Trojan, Shadowsocks, SOCKS, and HTTP outbounds to Xray-core v26.12.20 flat `settings` via idempotent `normalize_outbound_for_xray_26`, preserving compatibility with previously saved `v0.4.6` `profiles.json` entries without re-import while rejecting multi-server/multi-user legacy outbounds explicitly.
+- **Version Bump**: Bumped application version to **0.4.7**.
+
+### Fixed
+- **Xray Startup & SOCKS Readiness Detection**: `XrayService.start()` now logs the resolved Xray binary path/version, detects premature Xray exits, and waits for the configured SOCKS listener before `ConnectionOrchestrator` marks `XRAY_READY` or starts Sing-box.
+- **Legacy SNI Spoof Isolation**: Kept legacy local-relay SNI Spoof independent and backward-compatible, surfacing an explicit error if enabled on an outbound that already configures native `sockopt.dialMode`.
+
 ## [0.4.6] - 2026-12-02
 
 ### Fixed

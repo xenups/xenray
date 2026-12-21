@@ -13,13 +13,16 @@ network commands live here anymore. Public signatures are stable.
 from __future__ import annotations
 
 import atexit
+import json
 import os
 import signal
+import socket
+import subprocess
 import threading
 import time
 from typing import Optional
 
-from src.core.constants import XRAY_LOCATION_ASSET, XRAY_LOG_FILE
+from src.core.constants import XRAY_EXECUTABLE, XRAY_LOCATION_ASSET, XRAY_LOG_FILE
 from src.core.event_bus import EVENT_CORE_PROCESS_STOPPED, event_bus
 from src.core.logger import logger
 from src.services.connection.tun_dns_service import TunDnsService
@@ -159,7 +162,75 @@ class XrayService:
         except Exception as e:
             logger.warning(f"[XrayService] SNI spoof helper stop error: {e}")
 
-    def start(self, config_file_path: str, trace: Trace = None) -> Optional[int]:
+    @staticmethod
+    def _extract_socks_port(config_file_path: str) -> Optional[int]:
+        try:
+            with open(config_file_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            for inbound in cfg.get("inbounds", []):
+                if isinstance(inbound, dict) and inbound.get("protocol") == "socks":
+                    port = inbound.get("port")
+                    if isinstance(port, int) and port > 0:
+                        return port
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _read_xray_log_tail(max_lines: int = 15) -> str:
+        try:
+            if not os.path.isfile(XRAY_LOG_FILE):
+                return ""
+            with open(XRAY_LOG_FILE, "r", encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+            return "\n".join(lines[-max_lines:])
+        except Exception:
+            return ""
+
+    @staticmethod
+    def _log_xray_binary_identity() -> None:
+        abs_path = os.path.abspath(XRAY_EXECUTABLE)
+        version_line = "unknown"
+        if os.path.isfile(abs_path):
+            try:
+                res = subprocess.run([abs_path, "-version"], capture_output=True, text=True, timeout=3.0)
+                if res.returncode == 0 and res.stdout:
+                    version_line = res.stdout.splitlines()[0].strip()
+            except Exception:
+                pass
+        logger.info(f"[XrayService] Using Xray binary: {abs_path} ({version_line})")
+
+    def _wait_for_xray_ready(self, socks_port: Optional[int], timeout: float = 5.0) -> bool:
+        """Verify Xray has not exited prematurely and, for real processes, its SOCKS port is accepting."""
+        proc = getattr(self._process_mgr, "_process", None)
+        deadline = time.monotonic() + timeout
+        while True:
+            if proc is not None:
+                rc = proc.poll()
+                if isinstance(rc, int):
+                    tail = self._read_xray_log_tail()
+                    logger.error(
+                        f"[XrayService] Xray exited prematurely (exit_code={rc}). Log tail:\n{tail}"
+                    )
+                    return False
+
+            if not isinstance(proc, subprocess.Popen) or not socks_port or socks_port <= 0:
+                return True
+
+            try:
+                with socket.create_connection(("127.0.0.1", socks_port), timeout=0.2):
+                    return True
+            except OSError:
+                if time.monotonic() >= deadline:
+                    tail = self._read_xray_log_tail()
+                    logger.error(
+                        f"[XrayService] Xray SOCKS 127.0.0.1:{socks_port} did not become ready "
+                        f"within {timeout}s. Log tail:\n{tail}"
+                    )
+                    return False
+                time.sleep(0.05)
+
+    def start(self, config_file_path: str, trace: Trace = None, socks_port: Optional[int] = None) -> Optional[int]:
         """Start Xray with the given configuration."""
         # Ensure cleanup again just in case
         if trace:
@@ -169,6 +240,7 @@ class XrayService:
             trace.mark("XRAY_ORPHAN_CLEANUP_END")
 
         logger.debug(f"[XrayService] Starting Xray with config: {config_file_path}")
+        self._log_xray_binary_identity()
 
         if not os.path.isfile(config_file_path):
             logger.error(f"[XrayService] Config not found: {config_file_path}")
@@ -189,6 +261,19 @@ class XrayService:
             trace.mark("XRAY_SPAWN_END")
         if pid is None:
             return None
+
+        target_socks_port = socks_port if socks_port is not None else self._extract_socks_port(config_file_path)
+        if not self._wait_for_xray_ready(target_socks_port):
+            self._process_mgr.kill_and_cleanup()
+            return None
+
+        from src.services.sni_spoof.dial_mode import get_decoy_diagnostics_log_path, is_decoy_diagnostics_enabled
+
+        if is_decoy_diagnostics_enabled():
+            logger.info(
+                f"[DecoyDiagnostics] Xray process ready (PID={pid}, socks=127.0.0.1:{target_socks_port}); "
+                f"inspect Xray Decoy222 logs at: {get_decoy_diagnostics_log_path()}"
+            )
 
         # SNI Spoof: start the helper alongside Xray when enabled.
         # Fail-soft: non-admin / missing pydivert -> SniSpoofService.start

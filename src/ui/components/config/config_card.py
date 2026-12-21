@@ -416,6 +416,8 @@ class ConfigCard(ft.Container):
             protocol = outbound.get("protocol")
             if protocol in ["vless", "vmess", "trojan", "shadowsocks", "hysteria2"]:
                 settings = outbound.get("settings", {})
+                if "address" in settings:
+                    return settings.get("address", "Unknown"), settings.get("port", "N/A")
                 if "vnext" in settings and settings["vnext"]:
                     server = settings["vnext"][0]
                     return server.get("address", "Unknown"), server.get("port", "N/A")

@@ -54,7 +54,7 @@ The GitHub Actions workflow will:
 1. ✅ Checkout code
 2. ✅ Setup Python 3.12
 3. ✅ Install Poetry and dependencies
-4. ✅ Download Xray v{XRAY_VERSION} (64-bit, Windows 7+)
+4. ✅ Download Xray v{XRAY_VERSION} (patterniha/Xray-core, 64-bit)
 5. ✅ Download Singbox v{SINGBOX_VERSION} (64-bit, Windows 7+)
 6. ✅ Download Xray geo files (geoip.dat, geosite.dat)
 7. ✅ Build city database with translations
@@ -107,7 +107,7 @@ If a release has issues:
 Binary versions are controlled in `.env`:
 
 ```env
-XRAY_VERSION=26.10.10
+XRAY_VERSION=26.12.20
 SINGBOX_VERSION=1.14.0
 ARCH=64                      # 64-bit only for now
 ```

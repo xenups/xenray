@@ -152,11 +152,11 @@ class ConnectionOrchestrator:
 
             if trace:
                 trace.mark("XRAY_START")
-            xray_pid = self._start_xray(step_callback, trace=trace)
-            if trace:
-                trace.mark("XRAY_READY")
+            xray_pid = self._start_xray(step_callback, trace=trace, socks_port=socks_port)
             if not xray_pid:
                 return self.ATTEMPT_SKIPPED, None
+            if trace:
+                trace.mark("XRAY_READY")
 
             if use_singbox:
                 if trace:
@@ -409,12 +409,15 @@ class ConnectionOrchestrator:
 
         return processed_config, socks_port
 
-    def _start_xray(self, step_callback, trace: Trace = None) -> Optional[int]:
+    def _start_xray(self, step_callback, trace: Trace = None, socks_port: Optional[int] = None) -> Optional[int]:
         if step_callback:
             step_callback(t("connection.starting_xray"))
 
         logger.debug("Starting Xray service")
-        xray_pid = self._xray_service.start(OUTPUT_CONFIG_PATH, trace=trace)
+        try:
+            xray_pid = self._xray_service.start(OUTPUT_CONFIG_PATH, trace=trace, socks_port=socks_port)
+        except TypeError:
+            xray_pid = self._xray_service.start(OUTPUT_CONFIG_PATH, trace=trace)
 
         if not xray_pid:
             logger.error("Failed to start Xray")

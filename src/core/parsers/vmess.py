@@ -35,7 +35,6 @@ class VmessParser:
         except (ValueError, TypeError):
             port = 443
         uuid = data.get("id", "")
-        alter_id = int(data.get("aid", 0))
         security = data.get("scy", "auto")
         network = data.get("net", "tcp")
         header_type = data.get("type", "none")
@@ -51,19 +50,10 @@ class VmessParser:
             "tag": "proxy",
             "protocol": "vmess",
             "settings": {
-                "vnext": [
-                    {
-                        "address": address,
-                        "port": port,
-                        "users": [
-                            {
-                                "id": uuid,
-                                "alterId": alter_id,
-                                "security": security,
-                            }
-                        ],
-                    }
-                ]
+                "address": address,
+                "port": port,
+                "id": uuid,
+                "security": security,
             },
             "streamSettings": {
                 "network": network,
@@ -114,17 +104,29 @@ class VmessParser:
         """Generate a VMess share link from outbound config."""
         settings = outbound.get("settings", {})
         stream = outbound.get("streamSettings", {})
-        vnext = settings.get("vnext", [{}])[0]
-        user = vnext.get("users", [{}])[0]
+        if "vnext" in settings and settings["vnext"]:
+            vnext = settings["vnext"][0]
+            user = vnext.get("users", [{}])[0]
+            address = vnext.get("address", "")
+            port = vnext.get("port", 443)
+            uuid = user.get("id", "")
+            alter_id = user.get("alterId", 0)
+            security = user.get("security", "auto")
+        else:
+            address = settings.get("address", "")
+            port = settings.get("port", 443)
+            uuid = settings.get("id", "")
+            alter_id = settings.get("alterId", 0)
+            security = settings.get("security", "auto")
 
         data = {
             "v": "2",
             "ps": name,
-            "add": vnext.get("address", ""),
-            "port": str(vnext.get("port", 443)),
-            "id": user.get("id", ""),
-            "aid": str(user.get("alterId", 0)),
-            "scy": user.get("security", "auto"),
+            "add": address,
+            "port": str(port),
+            "id": uuid,
+            "aid": str(alter_id),
+            "scy": security,
             "net": stream.get("network", "tcp"),
             "type": "none",
             "host": "",
