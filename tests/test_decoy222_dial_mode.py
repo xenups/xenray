@@ -12,7 +12,6 @@ import pytest
 
 from src.core.parsers.trojan import TrojanParser
 from src.core.parsers.vless import VlessParser
-from src.utils.link_parser import LinkParser
 from src.platform.constants import XRAY_CORE_DOWNLOAD_BASE_URL, XRAY_GITHUB_RELEASES_API_URL
 from src.repositories.settings_repository import SettingsRepository
 from src.services.core_engines.xray_config_processor import XrayConfigProcessor
@@ -26,6 +25,7 @@ from src.services.sni_spoof.dial_mode import (
     validate_dial_mode,
     validate_outbound_compatibility,
 )
+from src.utils.link_parser import LinkParser
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

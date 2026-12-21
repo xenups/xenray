@@ -85,6 +85,7 @@ def test_version_0_4_7_consistent_across_package_cli_env_and_core():
     """Verify 0.4.7 across pyproject.toml, runtime, CLI, and .env.example while XRAY_VERSION stays 26.12.20."""
     import tomllib
     from pathlib import Path
+
     from typer.testing import CliRunner
 
     from src.cli import app as cli_app
