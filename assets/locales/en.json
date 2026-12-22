@@ -37,7 +37,14 @@
     "delete": "Delete",
     "copy_link": "Copy Link",
     "subscription_updated": "Updated {count} servers",
-    "servers": "servers"
+    "servers": "servers",
+    "drop_conf_hint": "Drop .conf file to import WireGuard",
+    "wg_unsupported_file": "Unsupported file type: {name}",
+    "wg_file_too_large": "File is too large to import: {name}",
+    "wg_file_read_error": "Could not read file: {name}",
+    "wg_invalid_config": "Invalid WireGuard config '{name}': {error}",
+    "wg_import_success": "Imported WireGuard '{name}'",
+    "wg_import_multi_success": "Imported {count} WireGuard profiles"
   },
   "add_dialog": {
     "title": "Add Server or Subscription",

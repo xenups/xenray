@@ -27,6 +27,7 @@ from src.services.connection.latency_tester import LatencyTester
 from src.ui.components.servers.add_server_dialog import AddServerModalContainer
 from src.ui.components.servers.server_list_actions import ServerListActionsMixin
 from src.ui.components.servers.server_list_chains import ServerListChainsMixin
+from src.ui.components.servers.server_list_drop import ServerListDropMixin, wrap_with_dropzone_if_supported
 from src.ui.components.servers.server_list_events import ServerListEventsMixin
 from src.ui.components.servers.server_list_header import ServerListHeader
 from src.ui.components.servers.server_list_item import ServerListItem
@@ -43,6 +44,7 @@ class ServerList(
     ServerListLatencyMixin,
     ServerListSubscriptionMixin,
     ServerListChainsMixin,
+    ServerListDropMixin,
     ServerListActionsMixin,
     ft.Container,
 ):
@@ -131,20 +133,30 @@ class ServerList(
             expand=True,
         )
 
+        self._drop_overlay = self._build_drop_overlay()
+
+        main_stack = ft.Stack(
+            [
+                ft.Column(
+                    [
+                        self._header,
+                        ft.Container(height=5),
+                        ft.Container(content=self._body_switcher, expand=True),
+                    ],
+                    spacing=0,
+                ),
+                self._drop_overlay,
+                self._add_modal,
+            ],
+            expand=True,
+        )
+
         super().__init__(
-            content=ft.Stack(
-                [
-                    ft.Column(
-                        [
-                            self._header,
-                            ft.Container(height=5),
-                            ft.Container(content=self._body_switcher, expand=True),
-                        ],
-                        spacing=0,
-                    ),
-                    self._add_modal,
-                ],
-                expand=True,
+            content=wrap_with_dropzone_if_supported(
+                main_stack,
+                on_dropped=self._on_files_dropped,
+                on_entered=self._on_drop_entered,
+                on_exited=self._on_drop_exited,
             ),
             padding=5,
             bgcolor=ft.Colors.with_opacity(0.15, "#0f172a"),  # More transparent

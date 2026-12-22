@@ -81,8 +81,8 @@ def test_ui_components_render_active_versions():
         assert handler.get_xray_version() == "Xray: v26.10.10"
 
 
-def test_version_0_4_7_consistent_across_package_cli_env_and_core():
-    """Verify 0.4.7 across pyproject.toml, runtime, CLI, and .env.example while XRAY_VERSION stays 26.12.20."""
+def test_version_0_4_8_consistent_across_package_cli_env_and_core():
+    """Verify 0.4.8 across pyproject.toml, runtime, CLI, and .env.example while XRAY_VERSION stays 26.12.20."""
     import tomllib
     from pathlib import Path
 
@@ -94,18 +94,18 @@ def test_version_0_4_7_consistent_across_package_cli_env_and_core():
 
     root = Path(__file__).resolve().parent.parent
     pyproject_data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject_data["tool"]["poetry"]["version"] == "0.4.7"
-    assert ROOT_APP_VERSION == "0.4.7"
-    assert CONSTANTS_APP_VERSION == "0.4.7"
-    assert AppUpdateService().get_current_version() == "0.4.7"
+    assert pyproject_data["tool"]["poetry"]["version"] == "0.4.8"
+    assert ROOT_APP_VERSION == "0.4.8"
+    assert CONSTANTS_APP_VERSION == "0.4.8"
+    assert AppUpdateService().get_current_version() == "0.4.8"
 
     env_lines = (root / ".env.example").read_text(encoding="utf-8").splitlines()
-    assert "APP_VERSION=0.4.7" in env_lines
-    assert "APP_VERSION=0.4.6" not in env_lines
+    assert "APP_VERSION=0.4.8" in env_lines
+    assert "APP_VERSION=0.4.7" not in env_lines
 
     result = CliRunner().invoke(cli_app, ["version"])
     assert result.exit_code == 0
-    assert "0.4.7" in result.output
+    assert "0.4.8" in result.output
 
     # Independent engine version must remain 26.12.20
     assert XRAY_VERSION == "26.12.20"

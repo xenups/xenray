@@ -19,12 +19,24 @@ from src.core.parsers.hysteria2 import Hysteria2Parser
 from src.core.parsers.trojan import TrojanParser
 from src.core.parsers.vless import VlessParser
 from src.core.parsers.vmess import VmessParser
+from src.core.parsers.wireguard import (
+    WireguardCompatibilityError,
+    WireguardParseError,
+    WireguardParser,
+    WireguardSyntaxError,
+    WireguardValueError,
+)
 
 __all__ = [
     "VlessParser",
     "VmessParser",
     "TrojanParser",
     "Hysteria2Parser",
+    "WireguardParser",
+    "WireguardParseError",
+    "WireguardSyntaxError",
+    "WireguardValueError",
+    "WireguardCompatibilityError",
     "DEFAULT_PORT",
     "DEFAULT_NETWORK",
     "DEFAULT_PATH",

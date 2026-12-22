@@ -8,11 +8,180 @@ from urllib.parse import urlparse
 import flet as ft
 
 from src.core.i18n import t
+from src.core.parsers.wireguard import WireguardParseError
 from src.utils.clipboard import get_clipboard_text
 from src.utils.link_parser import LinkParser
 
 
-class AddServerDialog(ft.AlertDialog):
+class _AddServerImportMixin:
+    """Shared paste and import logic for AddServerDialog and AddServerModalContainer."""
+
+    def _build_content_input(self, white: str, muted: str, accent: str) -> ft.TextField:
+        return ft.TextField(
+            hint_text=t(
+                "add_dialog.link_hint",
+                default="Paste vless://, vmess://, WireGuard .conf or subscription URL",
+            ),
+            hint_style=ft.TextStyle(size=12, color=muted, weight=ft.FontWeight.W_300),
+            suffix=ft.IconButton(
+                icon=ft.Icons.PASTE_ROUNDED,
+                icon_color=accent,
+                icon_size=18,
+                tooltip=t("add_dialog.paste", default="Paste from clipboard"),
+                on_click=self._handle_paste,
+            ),
+            bgcolor=ft.Colors.with_opacity(0.05, white),
+            border_color=ft.Colors.with_opacity(0.08, white),
+            focused_border_color=ft.Colors.with_opacity(0.50, "#A855F7"),
+            color=white,
+            cursor_color=accent,
+            text_size=12,
+            multiline=True,
+            min_lines=1,
+            max_lines=6,
+            border_radius=10,
+            content_padding=ft.Padding.symmetric(horizontal=12, vertical=10),
+            autofocus=True,
+            on_submit=self._handle_add,
+        )
+
+    def _get_safe_page(self):
+        try:
+            return self.page
+        except (RuntimeError, AttributeError):
+            return None
+
+    def _handle_paste(self, e=None) -> None:
+        """Paste text from clipboard directly into the input field."""
+        try:
+            clip_text = get_clipboard_text()
+            page = self._get_safe_page()
+            if not clip_text and page:
+                try:
+                    clip_text = page.get_clipboard()
+                except Exception:
+                    pass
+            if clip_text:
+                self._content_input.value = clip_text
+                self._content_input.error_text = None
+                try:
+                    if getattr(self._content_input, "page", None):
+                        self._content_input.update()
+                    elif page:
+                        page.update()
+                except Exception:
+                    pass
+        except Exception:
+            pass
+
+    def _handle_add(self, e=None):
+        """Handle add action for WireGuard configs, share links, or subscription URLs."""
+        content = self._content_input.value.strip() if self._content_input.value else ""
+        self._content_input.error_text = None
+
+        if not content:
+            self._set_input_error(t("add_dialog.required", default="Configuration link or URL required"))
+            return
+
+        if LinkParser.is_wireguard_config(content):
+            try:
+                parsed = LinkParser.parse_wireguard(content)
+            except WireguardParseError as exc:
+                self._set_input_error(str(exc))
+                return
+            self._on_server_added(parsed["name"], parsed["config"])
+            self._reset_and_close()
+            return
+
+        lines = content.splitlines()
+        valid_configs = []
+
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+
+            if line.startswith(
+                (
+                    "vless://",
+                    "vmess://",
+                    "trojan://",
+                    "ss://",
+                    "hysteria2://",
+                    "tuic://",
+                    "socks://",
+                )
+            ):
+                try:
+                    parsed = LinkParser.parse_link(line)
+                    valid_configs.append(parsed)
+                except Exception:
+                    pass
+
+        if len(valid_configs) > 1:
+            for parsed in valid_configs:
+                self._on_server_added(parsed["name"], parsed["config"])
+            self._show_success(f"{len(valid_configs)} servers added!")
+            self._reset_and_close()
+            return
+
+        if len(valid_configs) == 1:
+            parsed = valid_configs[0]
+            self._on_server_added(parsed["name"], parsed["config"])
+            self._reset_and_close()
+            return
+
+        try:
+            parsed = LinkParser.parse_link(content)
+            self._on_server_added(parsed["name"], parsed["config"])
+            self._reset_and_close()
+            return
+        except Exception:
+            pass
+
+        if content.startswith(("http://", "https://")):
+            parsed_url = urlparse(content)
+            sub_name = parsed_url.netloc or "Subscription"
+            if len(sub_name) > 30:
+                sub_name = sub_name[:30] + "..."
+            sub_name = f"Sub ({sub_name})"
+            self._on_subscription_added(sub_name, content)
+            self._reset_and_close()
+            return
+
+        self._set_input_error(t("add_dialog.invalid_link", default="Invalid server link or subscription URL"))
+
+    def _set_input_error(self, message: str) -> None:
+        self._content_input.error_text = message
+        try:
+            self._content_input.update()
+        except Exception:
+            pass
+
+    def _show_success(self, msg: str):
+        """Show a success message via toast."""
+        page = self._get_safe_page()
+        if page and hasattr(page, "_toast_manager"):
+            page._toast_manager.success(msg)
+
+    def _handle_close(self, e):
+        """Handle the cancel button click."""
+        self._reset_and_close()
+
+    def _reset_and_close(self):
+        """Reset field and close the dialog/modal."""
+        self._content_input.value = ""
+        self._content_input.error_text = None
+        self._on_close()
+
+    def _show_error(self, msg: str):
+        """Show an error message via toast."""
+        page = self._get_safe_page()
+        if page and hasattr(page, "_toast_manager"):
+            page._toast_manager.error(msg)
+
+
+class AddServerDialog(_AddServerImportMixin, ft.AlertDialog):
     """Standard, border-enclosed AlertDialog for adding servers or subscription links."""
 
     def __init__(
@@ -40,31 +209,7 @@ class AddServerDialog(ft.AlertDialog):
         )
 
         # Single Clean Input Field with Paste suffix button
-        self._content_input = ft.TextField(
-            hint_text=t(
-                "add_dialog.link_hint",
-                default="Paste vless://, vmess://, ss:// or subscription URL",
-            ),
-            hint_style=ft.TextStyle(size=12, color=MUTED, weight=ft.FontWeight.W_300),
-            suffix=ft.IconButton(
-                icon=ft.Icons.PASTE_ROUNDED,
-                icon_color=ACCENT,
-                icon_size=18,
-                tooltip=t("add_dialog.paste", default="Paste from clipboard"),
-                on_click=self._handle_paste,
-            ),
-            bgcolor=ft.Colors.with_opacity(0.05, WHITE),
-            border_color=ft.Colors.with_opacity(0.08, WHITE),
-            focused_border_color=ft.Colors.with_opacity(0.50, "#A855F7"),
-            color=WHITE,
-            cursor_color=ACCENT,
-            text_size=12,
-            height=44,
-            border_radius=10,
-            content_padding=ft.Padding.symmetric(horizontal=12, vertical=8),
-            autofocus=True,
-            on_submit=self._handle_add,
-        )
+        self._content_input = self._build_content_input(WHITE, MUTED, ACCENT)
 
         self._cancel_btn = ft.TextButton(
             t("add_dialog.cancel", default="Cancel"),
@@ -117,127 +262,8 @@ class AddServerDialog(ft.AlertDialog):
             actions_padding=ft.Padding.only(right=16, bottom=16, left=16),
         )
 
-    def _handle_paste(self, e=None) -> None:
-        """Paste text from clipboard directly into the input field."""
-        try:
-            clip_text = get_clipboard_text()
-            if not clip_text and hasattr(self, "page") and self.page:
-                try:
-                    clip_text = self.page.get_clipboard()
-                except Exception:
-                    pass
-            if clip_text:
-                self._content_input.value = clip_text
-                self._content_input.error_text = None
-                try:
-                    if self._content_input.page:
-                        self._content_input.update()
-                    elif hasattr(self, "page") and self.page:
-                        self.page.update()
-                except Exception:
-                    pass
-        except Exception:
-            pass
 
-    def _handle_add(self, e=None):
-        """Handle the add button click. Supports single/multiple server links or subscription URLs."""
-        content = self._content_input.value.strip() if self._content_input.value else ""
-        self._content_input.error_text = None
-
-        if not content:
-            self._content_input.error_text = t("add_dialog.required", default="Configuration link or URL required")
-            try:
-                self._content_input.update()
-            except Exception:
-                pass
-            return
-
-        lines = content.splitlines()
-        valid_configs = []
-
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
-
-            if line.startswith(
-                (
-                    "vless://",
-                    "vmess://",
-                    "trojan://",
-                    "ss://",
-                    "hysteria2://",
-                    "tuic://",
-                    "socks://",
-                )
-            ):
-                try:
-                    parsed = LinkParser.parse_link(line)
-                    valid_configs.append(parsed)
-                except Exception:
-                    pass
-
-        if len(valid_configs) > 1:
-            for parsed in valid_configs:
-                self._on_server_added(parsed["name"], parsed["config"])
-            self._show_success(f"{len(valid_configs)} servers added!")
-            self._reset_and_close()
-            return
-
-        if len(valid_configs) == 1:
-            parsed = valid_configs[0]
-            self._on_server_added(parsed["name"], parsed["config"])
-            self._reset_and_close()
-            return
-
-        # Try parsing direct link
-        try:
-            parsed = LinkParser.parse_link(content)
-            self._on_server_added(parsed["name"], parsed["config"])
-            self._reset_and_close()
-            return
-        except Exception:
-            pass
-
-        # Subscription URL handling
-        if content.startswith(("http://", "https://")):
-            parsed_url = urlparse(content)
-            sub_name = parsed_url.netloc or "Subscription"
-            if len(sub_name) > 30:
-                sub_name = sub_name[:30] + "..."
-            sub_name = f"Sub ({sub_name})"
-            self._on_subscription_added(sub_name, content)
-            self._reset_and_close()
-            return
-
-        self._content_input.error_text = t("add_dialog.invalid_link", default="Invalid server link or subscription URL")
-        try:
-            self._content_input.update()
-        except Exception:
-            pass
-
-    def _show_success(self, msg: str):
-        """Show a success message via toast."""
-        if self.page and hasattr(self.page, "_toast_manager"):
-            self.page._toast_manager.success(msg)
-
-    def _handle_close(self, e):
-        """Handle the cancel button click."""
-        self._reset_and_close()
-
-    def _reset_and_close(self):
-        """Reset field and close the dialog."""
-        self._content_input.value = ""
-        self._content_input.error_text = None
-        self._on_close()
-
-    def _show_error(self, msg: str):
-        """Show an error message via toast."""
-        if self.page and hasattr(self.page, "_toast_manager"):
-            self.page._toast_manager.error(msg)
-
-
-class AddServerModalContainer(ft.Container):
+class AddServerModalContainer(_AddServerImportMixin, ft.Container):
     """Custom in-page modal overlay for the Add Server/Subscription dialog.
 
     Lives as the TOP layer of the server list's ``ft.Stack`` (Layer 1). Toggling
@@ -272,31 +298,7 @@ class AddServerModalContainer(ft.Container):
             style=ft.TextStyle(letter_spacing=0.6),
         )
 
-        self._content_input = ft.TextField(
-            hint_text=t(
-                "add_dialog.link_hint",
-                default="Paste vless://, vmess://, ss:// or subscription URL",
-            ),
-            hint_style=ft.TextStyle(size=12, color=MUTED, weight=ft.FontWeight.W_300),
-            suffix=ft.IconButton(
-                icon=ft.Icons.PASTE_ROUNDED,
-                icon_color=ACCENT,
-                icon_size=18,
-                tooltip=t("add_dialog.paste", default="Paste from clipboard"),
-                on_click=self._handle_paste,
-            ),
-            bgcolor=ft.Colors.with_opacity(0.05, WHITE),
-            border_color=ft.Colors.with_opacity(0.08, WHITE),
-            focused_border_color=ft.Colors.with_opacity(0.50, "#A855F7"),
-            color=WHITE,
-            cursor_color=ACCENT,
-            text_size=12,
-            height=44,
-            border_radius=10,
-            content_padding=ft.Padding.symmetric(horizontal=12, vertical=8),
-            autofocus=True,
-            on_submit=self._handle_add,
-        )
+        self._content_input = self._build_content_input(WHITE, MUTED, ACCENT)
 
         self._cancel_btn = ft.TextButton(
             t("add_dialog.cancel", default="Cancel"),
@@ -349,132 +351,3 @@ class AddServerModalContainer(ft.Container):
             content=card,
             visible=False,
         )
-
-    def _handle_paste(self, e=None) -> None:
-        """Paste text from clipboard directly into the input field."""
-        try:
-            clip_text = get_clipboard_text()
-            if not clip_text and hasattr(self, "page") and self.page:
-                try:
-                    clip_text = self.page.get_clipboard()
-                except Exception:
-                    pass
-            if clip_text:
-                self._content_input.value = clip_text
-                self._content_input.error_text = None
-                try:
-                    if self._content_input.page:
-                        self._content_input.update()
-                    elif hasattr(self, "page") and self.page:
-                        self.page.update()
-                except Exception:
-                    pass
-        except Exception:
-            pass
-
-    def _handle_add(self, e=None):
-        """Handle the add button click. Supports single/multiple links or a subscription URL."""
-        content = self._content_input.value.strip() if self._content_input.value else ""
-        self._content_input.error_text = None
-
-        if not content:
-            self._content_input.error_text = t("add_dialog.required", default="Configuration link or URL required")
-            try:
-                self._content_input.update()
-            except Exception:
-                pass
-            return
-
-        lines = content.splitlines()
-        valid_configs = []
-
-        for line in lines:
-            line = line.strip()
-            if not line:
-                continue
-
-            if line.startswith(
-                (
-                    "vless://",
-                    "vmess://",
-                    "trojan://",
-                    "ss://",
-                    "hysteria2://",
-                    "tuic://",
-                    "socks://",
-                )
-            ):
-                try:
-                    parsed = LinkParser.parse_link(line)
-                    valid_configs.append(parsed)
-                except Exception:
-                    pass
-
-        if len(valid_configs) > 1:
-            for parsed in valid_configs:
-                self._on_server_added(parsed["name"], parsed["config"])
-            self._show_success(f"{len(valid_configs)} servers added!")
-            self._reset_and_close()
-            return
-
-        if len(valid_configs) == 1:
-            parsed = valid_configs[0]
-            self._on_server_added(parsed["name"], parsed["config"])
-            self._reset_and_close()
-            return
-
-        # Try parsing direct link
-        try:
-            parsed = LinkParser.parse_link(content)
-            self._on_server_added(parsed["name"], parsed["config"])
-            self._reset_and_close()
-            return
-        except Exception:
-            pass
-
-        # Subscription URL handling
-        if content.startswith(("http://", "https://")):
-            parsed_url = urlparse(content)
-            sub_name = parsed_url.netloc or "Subscription"
-            if len(sub_name) > 30:
-                sub_name = sub_name[:30] + "..."
-            sub_name = f"Sub ({sub_name})"
-            self._on_subscription_added(sub_name, content)
-            self._reset_and_close()
-            return
-
-        self._content_input.error_text = t("add_dialog.invalid_link", default="Invalid server link or subscription URL")
-        try:
-            self._content_input.update()
-        except Exception:
-            pass
-
-    def _show_success(self, msg: str):
-        """Show a success message via toast."""
-        page = None
-        try:
-            page = self.page
-        except (RuntimeError, AttributeError):
-            page = None
-        if page and hasattr(page, "_toast_manager"):
-            page._toast_manager.success(msg)
-
-    def _handle_close(self, e):
-        """Handle the cancel button click."""
-        self._reset_and_close()
-
-    def _reset_and_close(self):
-        """Reset field and close the modal."""
-        self._content_input.value = ""
-        self._content_input.error_text = None
-        self._on_close()
-
-    def _show_error(self, msg: str):
-        """Show an error message via toast."""
-        page = None
-        try:
-            page = self.page
-        except (RuntimeError, AttributeError):
-            page = None
-        if page and hasattr(page, "_toast_manager"):
-            page._toast_manager.error(msg)

@@ -12,6 +12,7 @@ from src.core.i18n import t
 from src.core.logger import logger
 from src.ui.components.common.neon_sweep_border import NeonSweepBorder
 from src.ui.helpers.gradient_helper import GradientHelper
+from src.utils.ip_classification import parse_endpoint
 from src.utils.link_parser import LinkParser
 
 
@@ -105,6 +106,7 @@ class ConfigCard(ft.Container):
                 "trojan",
                 "shadowsocks",
                 "hysteria2",
+                "wireguard",
             ]:
                 protocol = outbound.get("protocol").upper()
                 break
@@ -414,6 +416,14 @@ class ConfigCard(ft.Container):
         outbounds = config.get("outbounds", [])
         for outbound in outbounds:
             protocol = outbound.get("protocol")
+            if protocol == "wireguard":
+                settings = outbound.get("settings", {})
+                peers = settings.get("peers") or []
+                if peers and isinstance(peers[0], dict):
+                    endpoint = peers[0].get("endpoint", "")
+                    parsed_ep = parse_endpoint(endpoint)
+                    if parsed_ep:
+                        return parsed_ep[0], parsed_ep[1] if parsed_ep[1] is not None else "N/A"
             if protocol in ["vless", "vmess", "trojan", "shadowsocks", "hysteria2"]:
                 settings = outbound.get("settings", {})
                 if "address" in settings:

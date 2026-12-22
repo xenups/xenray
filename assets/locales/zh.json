@@ -37,7 +37,14 @@
     "delete": "删除",
     "copy_link": "复制链接",
     "subscription_updated": "已更新 {count} 个服务器",
-    "servers": "服务器"
+    "servers": "服务器",
+    "drop_conf_hint": "拖放 .conf 文件以导入 WireGuard",
+    "wg_unsupported_file": "不支持的文件类型：{name}",
+    "wg_file_too_large": "文件过大，无法导入：{name}",
+    "wg_file_read_error": "无法读取文件：{name}",
+    "wg_invalid_config": "无效的 WireGuard 配置 '{name}'：{error}",
+    "wg_import_success": "已导入 WireGuard '{name}'",
+    "wg_import_multi_success": "已导入 {count} 个 WireGuard 配置"
   },
   "add_dialog": {
     "title": "添加服务器或订阅",

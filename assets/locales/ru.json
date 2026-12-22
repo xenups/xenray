@@ -37,7 +37,14 @@
     "delete": "Удалить",
     "copy_link": "Скопировать ссылку",
     "subscription_updated": "Обновлено серверов: {count}",
-    "servers": "серверов"
+    "servers": "серверов",
+    "drop_conf_hint": "Перетащите файл .conf для импорта WireGuard",
+    "wg_unsupported_file": "Неподдерживаемый тип файла: {name}",
+    "wg_file_too_large": "Файл слишком большой для импорта: {name}",
+    "wg_file_read_error": "Не удалось прочитать файл: {name}",
+    "wg_invalid_config": "Неверная конфигурация WireGuard '{name}': {error}",
+    "wg_import_success": "Импортирован WireGuard '{name}'",
+    "wg_import_multi_success": "Импортировано профилей WireGuard: {count}"
   },
   "add_dialog": {
     "title": "Добавить сервер или подписку",

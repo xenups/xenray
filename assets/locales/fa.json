@@ -37,7 +37,14 @@
     "delete": "حذف",
     "copy_link": "کپی لینک",
     "subscription_updated": "{count} سرور به‌روز شد",
-    "servers": "سرور"
+    "servers": "سرور",
+    "drop_conf_hint": "فایل ‎.conf را برای افزودن WireGuard اینجا رها کنید",
+    "wg_unsupported_file": "نوع فایل پشتیبانی نمی‌شود: {name}",
+    "wg_file_too_large": "حجم فایل برای وارد کردن بیش از حد زیاد است: {name}",
+    "wg_file_read_error": "خطا در خواندن فایل: {name}",
+    "wg_invalid_config": "پیکربندی WireGuard نامعتبر '{name}': {error}",
+    "wg_import_success": "پروفایل WireGuard '{name}' وارد شد",
+    "wg_import_multi_success": "{count} پروفایل WireGuard وارد شد"
   },
   "add_dialog": {
     "title": "افزودن سرور یا اشتراک",
