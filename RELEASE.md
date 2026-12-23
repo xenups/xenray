@@ -107,7 +107,7 @@ If a release has issues:
 Binary versions are controlled in `.env`:
 
 ```env
-XRAY_VERSION=26.12.20
+XRAY_VERSION=26.12.22
 SINGBOX_VERSION=1.14.0
 ARCH=64                      # 64-bit only for now
 ```

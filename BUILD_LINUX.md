@@ -56,7 +56,7 @@ mkdir -p bin/linux-x86_64
 
 # Download Xray
 curl -L -o xray.zip \
-  https://github.com/patterniha/Xray-core/releases/download/v26.12.20/Xray-linux-64.zip
+  https://github.com/patterniha/Xray-core/releases/download/v26.12.22/Xray-linux-64.zip
 unzip xray.zip -d bin/linux-x86_64/
 rm xray.zip
 chmod +x bin/linux-x86_64/xray
@@ -77,7 +77,7 @@ mkdir -p bin/linux-arm64
 
 # Download Xray
 curl -L -o xray.zip \
-  https://github.com/patterniha/Xray-core/releases/download/v26.12.20/Xray-linux-arm64-v8a.zip
+  https://github.com/patterniha/Xray-core/releases/download/v26.12.22/Xray-linux-arm64-v8a.zip
 unzip xray.zip -d bin/linux-arm64/
 rm xray.zip
 chmod +x bin/linux-arm64/xray

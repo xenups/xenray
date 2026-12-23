@@ -82,7 +82,7 @@ def test_ui_components_render_active_versions():
 
 
 def test_version_0_4_8_consistent_across_package_cli_env_and_core():
-    """Verify 0.4.8 across pyproject.toml, runtime, CLI, and .env.example while XRAY_VERSION stays 26.12.20."""
+    """Verify 0.4.8 across pyproject.toml, runtime, CLI, and .env.example while XRAY_VERSION stays 26.12.22."""
     import tomllib
     from pathlib import Path
 
@@ -107,5 +107,5 @@ def test_version_0_4_8_consistent_across_package_cli_env_and_core():
     assert result.exit_code == 0
     assert "0.4.8" in result.output
 
-    # Independent engine version must remain 26.12.20
-    assert XRAY_VERSION == "26.12.20"
+    # Independent engine version must remain 26.12.22
+    assert XRAY_VERSION == "26.12.22"

@@ -277,7 +277,7 @@ def test_real_xray_binary_accepts_processed_decoy222_config_on_windows(tmp_path)
         pytest.skip("bin/xray.exe not present")
 
     ver = subprocess.run([str(xray_bin), "-version"], capture_output=True, text=True, check=True)
-    assert "Xray 26.12.20" in ver.stdout
+    assert "Xray 26.12.22" in ver.stdout
 
     proc, _ = _make_processor(tmp_path, sni_spoof_enabled=False)
     raw = _make_sample_config(dial_mode="Decoy222.auto.chatgpt.com")
@@ -992,7 +992,7 @@ class TestXrayStartupReadiness:
             assert diag_log.exists(), "Xray diagnostic log file was not created"
             assert diag_log.stat().st_size > 0, "Xray diagnostic log file is empty"
             content = diag_log.read_text(encoding="utf-8", errors="replace")
-            assert "Xray 26.12.20" in content or "started" in content.lower()
+            assert "Xray 26.12.22" in content or "started" in content.lower()
         finally:
             child.terminate()
             try:

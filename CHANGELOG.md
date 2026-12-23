@@ -8,6 +8,7 @@ All notable changes to XenRay will be documented in this file.
 - **Native WireGuard Configuration Import**: Added an internal `wg`/`wg-quick` `.conf` parser (`WireguardParser`) converting WireGuard configurations into native Xray-core `wireguard` outbounds with support for clipboard paste import, `ConfigCard` display, and `ServerList` `.conf` file-drop handling.
 
 ### Changed
+- **Xray-core Upgrade**: Upgraded bundled Xray-core to `v26.12.22` from `patterniha/Xray-core`.
 - **Version Bump**: Bumped application version to **0.4.8**.
 
 ## [0.4.7] - 2026-12-22

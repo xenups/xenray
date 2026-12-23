@@ -1,7 +1,7 @@
 """Offline unit and integration tests for core binary delivery and packaging validation.
 
 Verifies:
-1. scripts/download_binaries.py picks up pinned XRAY_VERSION constant (26.12.20).
+1. scripts/download_binaries.py picks up pinned XRAY_VERSION constant (26.12.22).
 2. URL generation matches upstream release structure.
 3. Strict fail-closed SHA-256 sidecar checksum validation (.dgst, HTTP 404/500, malformed, empty).
 4. Pinned checksum verification for assets without dedicated sidecars.
@@ -30,8 +30,8 @@ def test_download_binaries_config_reads_pinned_xray_version(monkeypatch):
     cfg = downloader.get_config(arch=64)
 
     assert cfg["xray_version"] == XRAY_VERSION
-    assert cfg["xray_version"] == "26.12.20"
-    assert "https://github.com/patterniha/Xray-core/releases/download/v26.12.20/Xray-windows-64.zip" == cfg["xray_url"]
+    assert cfg["xray_version"] == "26.12.22"
+    assert "https://github.com/patterniha/Xray-core/releases/download/v26.12.22/Xray-windows-64.zip" == cfg["xray_url"]
 
 
 def test_download_binaries_config_honors_env_override(monkeypatch):
@@ -309,7 +309,7 @@ def test_ensure_core_binaries_triggers_downloader_when_missing(monkeypatch, tmp_
 
     def fake_check_output(cmd, **kwargs):
         if cmd[1] == "version":
-            return "Xray 26.12.20 (Xray, Penetrates Everything.) ee532fc\n"
+            return "Xray 26.12.22 (Xray, Penetrates Everything.)\n"
         return ""
 
     monkeypatch.setattr(build_pyinstaller.subprocess, "check_output", fake_check_output)

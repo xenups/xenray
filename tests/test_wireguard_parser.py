@@ -296,7 +296,7 @@ AllowedIPs = 0.0.0.0/0
     assert called == []
 
 
-@pytest.mark.skipif(not XRAY_BIN.exists(), reason="Pinned Xray 26.12.20 binary not present")
+@pytest.mark.skipif(not XRAY_BIN.exists(), reason="Pinned Xray 26.12.22 binary not present")
 def test_generated_wireguard_configs_pass_xray_run_test():
     configs = [
         f"""
